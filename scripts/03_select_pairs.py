@@ -45,9 +45,6 @@ from common import (  # noqa: E402
     verify_ts_alphabet,
 )
 
-MIN_MEASURED_CELLS = 200
-
-
 def spearman(a, b) -> float:
     """Spearman's rho without a scipy dependency (no ties expected in ranks)."""
     a, b = np.asarray(a, float), np.asarray(b, float)
@@ -168,7 +165,7 @@ def main() -> int:
                 print(f"   {label}: both positions map to column {col1}")
                 continue
             measured = int(np.isfinite(M).sum())
-            if measured < MIN_MEASURED_CELLS:
+            if measured != 400:
                 print(f"   {label}: only {measured} cells measured")
                 continue
             print(f"   {label}: n={measured:3d}  match columns ({col1}, {col2})  "

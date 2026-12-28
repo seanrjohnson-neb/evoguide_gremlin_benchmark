@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 05: the physics arm -- Rosetta beta_nov2016 coupling with tmol.
+"""Stage 05: the energy-based arm -- Rosetta beta_nov2016 coupling with tmol.
 
 For each benchmarked pair this scores four states per cell
 
@@ -22,8 +22,7 @@ mutate_to_sequence rather than two mutate_residue calls: it repacks every
 position whose identity differs from the target sequence in ONE packing run,
 so a double mutant does not depend on which substitution was applied first.
 Minimization is Cartesian with all atoms free; side chains relax but the rest
-of the protein is not repacked, which makes this a conservative lower bound on
-what a full physics protocol could do.
+of the protein is not repacked. This samples a local minimum, not an ensemble.
 
 NOTE ON DETERMINISM. tmol's packer is a simulated annealer, so this step is
 stochastic in a way the published FINDINGS section 3j protocol (PyMOL's

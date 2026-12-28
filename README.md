@@ -1,4 +1,4 @@
-# Does coevolution tell you anything a structure does not?
+# How well does coevolution predict coupling at known SH3 contacts?
 
 A self-contained benchmark on one narrow, falsifiable question:
 
@@ -6,11 +6,9 @@ A self-contained benchmark on one narrow, falsifiable question:
 > coupling predict **which amino-acid combinations** belong there — and does it
 > do so better than a structure-based ΔΔG model?
 
-The question matters because the first half of it is solved. A protein engineer
-in 2026 gets a structure from AlphaFold and reads the contacts off it; nobody
-needs coevolution to find contacts any more. What a structure does *not* tell
-you is that a glycine at one position wants a phenylalanine at the other. That
-is the only claim left for coevolution to make, and it is testable.
+Contact prediction asks which positions are close. Here the positions are
+given. We ask whether, for example, glycine at one position is unusually
+favorable with phenylalanine at the other, beyond their individual effects.
 
 Three predictors of the same quantity are scored on **exactly the same cells**
 of 17 complete, experimentally measured 20×20 coupling matrices:
@@ -18,55 +16,53 @@ of 17 complete, experimentally measured 20×20 coupling matrices:
 | arm | predictor | input |
 |---|---|---|
 | MSA | **GREMLIN** coupling `w[i,a,j,b]`, via [EvoGuide](https://github.com/nebiolabs/EvoGuide) | a multiple-sequence alignment, no structure |
-| learned | **ThermoMPNN-D** epistatic − additive ΔΔG | an AlphaFold model |
-| physics | **tmol** beta_nov2016 thermodynamic cycle | the same AlphaFold model |
+| neural | **ThermoMPNN-D** additive − epistatic ΔΔG | an AlphaFold model |
+| energy-based | **tmol** Rosetta beta_nov2016 energy cycle | the same AlphaFold model |
 
 The measurements come from Tsuboyama et al. 2023, who reported complete 20×20
 double-mutant matrices in **ΔG (kcal/mol)** and published the thermodynamic
-coupling directly. That choice of readout is what makes the test clean: every
-earlier attempt to measure epistasis this way used fitness or enrichment, where
-apparent epistasis is contaminated by assay nonlinearity and the dead-variant
-floor.
+coupling directly. This tests folding stability rather than a fitness proxy.
 
 ---
 
 ## The result
 
-Produced by `./run.sh --full` in this repository, 17 matrices × 361 cells each.
-The last column is the published FINDINGS §3j value for the same pair set:
+Stage 06 reanalysis of the full cached predictions: 17 matrices × 361 double
+substitutions. Each ρ ranks the cells within one matrix after double-centering.
 
-| predictor | median ρ | mean ρ | positive | Wilcoxon p | §3j median |
-|---|---|---|---|---|---|
-| **GREMLIN coupling (MSA)** | **+0.116** | +0.143 | **17/17** | **1.5 × 10⁻⁵** | +0.116 |
-| physics ΔΔG coupling (structure) | +0.060 | +0.060 | 15/17 | 1.5 × 10⁻⁴ | +0.055 |
-| ThermoMPNN-D coupling (structure) | −0.004 | −0.006 | 8/17 | 0.71 | −0.004 |
+| predictor | median ρ | mean ρ | positive |
+|---|---:|---:|---:|
+| GREMLIN | +0.100 | +0.128 | 16/17 |
+| Rosetta/tmol | +0.064 | +0.081 | 17/17 |
+| ThermoMPNN-D | +0.023 | +0.049 | 12/17 |
 
-Paired differences: GREMLIN − ThermoMPNN **+0.149** (p = 1.5 × 10⁻⁵),
-GREMLIN − physics **+0.084** (p = 0.0011), physics − ThermoMPNN **+0.066**
-(p = 8.4 × 10⁻⁴).
+**GREMLIN leads on average, but all three correlations are weak.** The
+17 matrices share seven domains and only ten distinct aligned position pairs.
+Repeated aligned pairs reuse a GREMLIN block. Stage 06 averages paired
+differences within each group, then gives each group equal weight:
 
-**Read this correctly.** ρ ≈ 0.12 is a weak global rank correlation — ρ² of
-about 1.3 % on the median pair, and Pearson is no kinder: r² = 0.012 on the
-median pair, 0.028 pooling all 6,137 compared cells. The claim
-is not that coevolution predicts coupling well. It is
-that it predicts coupling *better than the structure-based alternatives do*,
-never negatively across 17 independent matrices, and that the ordering
-**inverts** relative to single mutants, where the structural models win
-comfortably (this run: median ρ = −0.741 over 34 ThermoMPNN profiles and
-−0.440 over 32 physics profiles; negative is the correct sign, see below).
-The three methods are not competitors. They answer different questions, and
-the coevolutionary answer is not recoverable from a single structure.
+| unit | GREMLIN − tmol, mean Δρ (p) | GREMLIN − ThermoMPNN-D, mean Δρ (p) |
+|---|---:|---:|
+| 17 matrices | +0.048 (0.0448) | +0.079 (0.0348) |
+| 7 domains | +0.035 (0.0312) | +0.075 (0.0781) |
+| 10 aligned pairs | +0.034 (0.105) | +0.077 (0.084) |
 
-Stage 07 adds the controls that keep this honest. The physics signal survives
-dropping the most strained mutants (median ρ +0.060 → +0.049 → +0.070 → +0.064
-as the top 10 / 25 / 50 % by strain are removed), so it is not a steric-clash
-artefact, and GREMLIN strengthens as strain comes off (+0.116 → +0.148). Of the
-trivial physicochemical baselines only charge complementarity competes at all
-(median +0.061, 13/17, p = 0.0067); hydrophobicity product, total volume and
-volume match are all at or below zero. GREMLIN's partial correlation
-controlling for charge is unchanged at **+0.118**.
+These two-sided Wilcoxon signed-rank tests are exploratory, not corrected
+for multiple testing. Neither grouping removes all dependencies. The results
+compare these protocols in one family, not what any structure could reveal.
+
+Single-mutant controls gave median ρ = −0.741 over 34 ThermoMPNN profiles
+and −0.440 over 32 tmol profiles. GREMLIN was not tested on single mutants.
+Stage 07 found median ρ of +0.087 for tmol and +0.135 for GREMLIN on the
+least-strained half of each matrix. The median partial correlation for
+GREMLIN controlling for charge was +0.099.
 
 ### What this repository reproduces, and what it does not
+
+For historical comparison **only**, `legacy_comparison.csv` uses the §3j
+conventions: center the measurement and GREMLIN over 20×20, leave the
+structural predictions uncentered and use epistatic minus additive for
+ThermoMPNN-D. The following comparisons refer to that legacy analysis.
 
 - The **GREMLIN** arm reproduces the published per-pair values to within
   **|Δρ| ≤ 0.0003** across all 17 pairs (worst: 1YP5 S37-T52, +0.1162 here
@@ -76,7 +72,7 @@ controlling for charge is unchanged at **+0.118**.
 - The **ThermoMPNN** arm is **identical**, |Δρ| = 0.0000 on every pair: same
   weights, same structures. The published run used a packaging fork; this one
   pins upstream Kuhlman-Lab and gets the same ddG values to full precision.
-- The **physics** arm **does not match, by design.** §3j used tmol 0.3.0 and
+- The **tmol** arm **does not match, by design.** §3j used tmol 0.3.0 and
   built mutants with PyMOL's mutagenesis wizard at the lowest-strain rotamer.
   This repository uses tmol 1.1.0 and tmol's own packer (`mutate_to_sequence`),
   which drops the PyMOL dependency but is a *different protocol* — and a
@@ -85,11 +81,6 @@ controlling for charge is unchanged at **+0.118**.
   14/17, p = 1.5 × 10⁻⁴ against 0.0013. Individual pairs move more than the
   median does (largest per-pair shift 0.163), which is what a changed
   side-chain-placement protocol should look like.
-- The packer's own run-to-run noise is **measured, not assumed** (stage 07):
-  re-running the 400 2M0Y structures under a second seed gives a per-structure
-  SD of 0.080 REU and a coupling SD of **2.8 % of the coupling spread**, with
-  replicate Pearson +0.999. For scale, §3j's deterministic protocol sat at
-  6.3 % and a FastRelax protocol that was rejected as unusable sat at 88 %.
 
 `scripts/compare_to_published.py` prints all three diffs against
 `reference/expected_published.csv` at the end of every full run.
@@ -155,6 +146,7 @@ Results land in `results/`:
 | file | what |
 |---|---|
 | `three_way_comparison.csv` | per-pair Spearman ρ for all three predictors |
+| `legacy_comparison.csv` | historical scoring only, for comparison to §3j |
 | `cells.npz` | every compared cell, for re-analysis without re-running |
 | `pairs.json` | the benchmarked pairs and their measured matrices |
 | `evoguide/` | the full EvoGuide dashboard bundle, including the coupling tensor |
@@ -229,19 +221,18 @@ the `ddg_*` column names in the site table, then confirms it by correlating
 each block's marginals against the measured single-mutant profiles (median
 ρ = +0.89). A wrong order cannot pass quietly.
 
-**The gauge.** Both the measured matrix and the GREMLIN block are projected
-into the zero-sum gauge before comparison, which removes every single-site
-contribution by construction. Without that, a "coupling" comparison would
-mostly be measuring how well each method predicts single-mutant effects — which
-is a different question, and one the structural models win. The two structural
-predictors are left alone: as thermodynamic-cycle differences their single-site
-terms have already cancelled exactly, cell by cell.
+**The cells and gauge.** Drop the wild-type row and column to retain only
+double substitutions. Require all 361 cells. For each measurement and
+prediction matrix, subtract row and column means and add the grand mean
+on that same 19×19 grid. A wild-type-referenced energy cycle cancels
+additive effects but does not in general give zero row and column means.
+Changing this reference can change cell ranks.
 
-**The cells.** 19×19 per pair, not 20×20: the wild-type row and column are
-dropped, because there the "mutant" is the wild type and the coupling is zero
-by construction for every predictor at once. A cell is used only when all three
-predictors and the measurement have a value, so the three columns are strictly
-comparable.
+**The sign.** Positive means favorable. Lower predicted ΔΔG is more stable,
+so subtract the epistatic prediction from the additive prediction and negate
+the tmol energy cycle. Stage 06 uses the two raw ThermoMPNN-D mode values
+even for old caches. To refresh existing results, rerun stages 06 then 07;
+rerun stage 04 to refresh the cached derived coupling field as well.
 
 **The reference sequence.** EvoGuide numbers positions from the first sequence
 in the alignment and drops every column where that sequence has a gap. Stage 01
@@ -314,12 +305,9 @@ definition files:
 
 ## Caveats
 
-**Every pair here is a known contact.** Tsuboyama selected them that way. There
-is no matched non-contact set, so this benchmark gives **no false-positive rate
-for picking the pair in the first place**. That is a real limitation and it is
-also the point: contact prediction is solved, so the only question worth asking
-is the conditional one, and a benchmark made entirely of known contacts is
-exactly the right instrument for it.
+**The pairs are preselected.** There is no matched non-contact set, so this
+benchmark does not evaluate contact prediction. Training overlap with
+ThermoMPNN-D has not been established.
 
 **The effect is small.** A weak global correlation and a usefully enriched
 top-of-list are not contradictory —
@@ -327,24 +315,17 @@ in §3i, on the same data, the model's top 2.5 % of picks averaged +0.29
 kcal/mol of measured coupling against 0.000 for chance — but nothing here
 licenses treating a coupling score as a ΔΔG prediction.
 
-**The physics arm is not null and must not be described as one.** It recovers
-real signal (p = 1.5 × 10⁻⁴ here, 0.0013 as published). Three things keep the
-conclusion intact:
-it is about half the strength of the MSA signal, the difference survives a
-paired test, and it costs GPU-hours per 17 pairs against seconds for one
-GREMLIN fit that scores *every* pair in the domain at once. The honest summary
-is "cheaper, stronger, and measuring something else", not "the only thing that
-works".
+**Energy scores are not folding free energies.** Rosetta beta_nov2016
+combines physically motivated interactions with statistical terms such as
+rotamer preferences. The tmol protocol scores minimized structures, not
+ensembles of folded and unfolded states.
 
 **Only the mutated side chains are repacked.** `mutate_to_sequence` packs the
 positions that differ from wild type and leaves every other side chain on its
-input rotamer, to relax through cartesian minimization alone. So the physics
-arm remains a conservative lower bound on what a full protocol could do. Whole-
-structure repacking (FastRelax) was tested in the original work and rejected: its
-run-to-run noise reached 88 % of its own signal spread, which means it could
-not have detected this signal even if the signal were there. That is a
-statement about the protocol's precision, not about repacking being
-uninformative.
+input rotamer, to relax through Cartesian minimization alone. A second seed
+on 2M0Y gave a centered coupling replicate SD of 3.0% of the score spread
+(Pearson +0.999). This checks repeatability on one domain, not accuracy or
+the effect of broader conformational sampling.
 
 ---
 

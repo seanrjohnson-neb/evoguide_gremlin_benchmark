@@ -68,7 +68,7 @@ for pdb in "${domains[@]}"; do
 done
 
 # Reduce the raw sweeps -- a few hundred thousand rows each -- to the cells the
-# benchmark compares, and take the epistatic-minus-additive difference.
+# benchmark compares, and take the additive-minus-epistatic difference.
 apptainer exec --bind "$ROOT:$ROOT" "$EVOGUIDE_SIF" \
     python scripts/04_extract_thermompnn.py "${domains[@]}"
 

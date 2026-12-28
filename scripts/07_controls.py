@@ -1,25 +1,11 @@
 #!/usr/bin/env python
 """Stage 07: the controls that decide whether stage 06 means anything.
 
-1. REPLICATE NOISE. tmol's packer is a simulated annealer, so the physics arm
-   is stochastic in a way the published protocol was not. Scoring one domain
-   twice, independently, and propagating through the four-energy cycle says how
-   much of the physics column is real. The number that matters is the coupling
-   replicate SD as a fraction of the coupling spread within a run: in FINDINGS
-   section 3j, `minimize` on PyMOL rotamers managed 6.3% and was usable, while
-   stochastic FastRelax reached 88% and was not.
+1. REPLICATE NOISE. Estimate repeatability of centered tmol scores on one domain.
 
-2. STRAIN TRIM. The obvious objection to fixed-backbone minimization is that it
-   only detects "these two side chains collide". Re-scoring after dropping the
-   most strained double mutants answers it. In section 3j the physics signal
-   survived the trim -- so it is not a clash artefact -- and GREMLIN got
-   monotonically stronger, which is the opposite of what a steric explanation
-   predicts.
+2. STRAIN TRIM. Check sensitivity to removing highly strained double mutants.
 
-3. TRIVIAL BASELINES. Charge complementarity, hydrophobicity, and two measures
-   of size: the things an engineer would reach for before running anything.
-   Only charge is a real competitor, so GREMLIN's partial correlation
-   controlling for charge is reported too.
+3. TRIVIAL BASELINES. Compare charge, hydrophobicity and volume matching.
 
 Run inside evoguide.sif.
 """
@@ -34,7 +20,7 @@ import numpy as np
 from scipy.stats import rankdata, spearmanr, wilcoxon
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RESULTS_DIR, load_pairs, pair_label  # noqa: E402
+from common import RESULTS_DIR, TS_ALPHABET, load_pairs, pair_label, zero_sum  # noqa: E402
 
 CELLS = RESULTS_DIR / "cells.npz"
 TMOL_A = RESULTS_DIR / "tmol_energy"
@@ -83,7 +69,7 @@ def partial_spearman(x, y, z) -> float:
 
 
 def replicate_noise() -> None:
-    print("\n1. REPLICATE NOISE in the physics arm")
+    print("\n1. REPLICATE NOISE in the tmol energy scores")
     if not TMOL_B.exists() or not any(TMOL_B.glob("*.json")):
         print(f"   skipped: no replicate run in {TMOL_B}.")
         print("   Produce one with:")
@@ -111,10 +97,10 @@ def replicate_noise() -> None:
         for p in (x for x in pairs if x["pdb"] == pdb):
             p1, wt1, p2, wt2 = p["pos1"], p["wt1"], p["pos2"], p["wt2"]
             ca, cb = [], []
-            for x in "QENHDRKTSAGMCLVIWYFP":
+            for x in TS_ALPHABET:
                 if x == wt1:
                     continue
-                for y in "QENHDRKTSAGMCLVIWYFP":
+                for y in TS_ALPHABET:
                     if y == wt2:
                         continue
                     need = (f"{p1}{x}_{p2}{y}", f"{p1}{x}", f"{p2}{y}", "WT")
@@ -124,9 +110,10 @@ def replicate_noise() -> None:
                                         - e[need[2]] + e[need[3]])  # noqa: E731
                     ca.append(cycle(a))
                     cb.append(cycle(b))
-            if len(ca) < 100:
-                continue
-            ca, cb = np.array(ca), np.array(cb)
+            if len(ca) != 361:
+                raise SystemExit(f"{pdb} {pair_label(p)}: incomplete replicate ({len(ca)}/361)")
+            ca = zero_sum(np.array(ca).reshape(19, 19)).ravel()
+            cb = zero_sum(np.array(cb).reshape(19, 19)).ravel()
             sd = float(np.std(ca - cb) / np.sqrt(2))
             spread = float(np.std(ca))
             per_coupling.append({
@@ -150,17 +137,13 @@ def replicate_noise() -> None:
               f"{row['pearson']:+.3f}  [{verdict}]")
     if per_coupling:
         worst = max(r["frac"] for r in per_coupling)
-        print(f"\n   Worst coupling replicate SD: {worst:.1%} of spread "
-              f"(FINDINGS 3j: 6.3% for the deterministic protocol, 88% for "
-              f"one that was\n   rejected as unusable).")
+        print(f"\n   Worst coupling replicate SD: {worst:.1%} of centered spread")
         if worst >= 0.10:
-            print("   WARNING: above 10%. The packer step is adding enough "
-                  "noise that the physics\n   column of stage 06 should be "
-                  "read as a lower bound, not as a measurement.")
+            print("   WARNING: above 10%. Check sensitivity to the packer seed.")
 
 
 def strain_trim(cells, keys) -> None:
-    print("\n2. STRAIN TRIM -- is the physics signal just steric clash?")
+    print("\n2. STRAIN TRIM -- sensitivity to high-energy double mutants")
     print(f"  {'cells kept':<34} {'median':>7}  {'positive':>7}  {'Wilcoxon p':>10}")
     for fraction in (1.0, 0.90, 0.75, 0.50):
         for predictor in ("tmol", "gremlin"):
@@ -182,13 +165,14 @@ def trivial_baselines(cells, keys) -> None:
     print(f"  {'predictor':<34} {'median':>7}  {'positive':>7}  {'Wilcoxon p':>10}")
 
     def pairwise(key, fn):
-        return np.array([fn(a[0], a[1]) for a in cells[f"{key}:aa"]])
+        scores = np.array([fn(a[0], a[1]) for a in cells[f"{key}:aa"]])
+        # Preserve exact ties in these discrete baselines after centering.
+        return zero_sum(scores.reshape(19, 19)).round(10).ravel()
 
     baselines = {
         "GREMLIN coupling": None,
         "charge complementarity": lambda a, b: -CHARGE[a] * CHARGE[b],
         "hydrophobicity product": lambda a, b: HYDROPATHY[a] * HYDROPATHY[b],
-        "total volume": lambda a, b: -(VOLUME[a] + VOLUME[b]),
         "volume match": lambda a, b: -abs(VOLUME[a] - VOLUME[b]),
     }
     for name, fn in baselines.items():

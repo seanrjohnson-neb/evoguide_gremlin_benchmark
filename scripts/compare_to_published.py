@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import REFERENCE_DIR, RESULTS_DIR  # noqa: E402
 
 PUBLISHED = REFERENCE_DIR / "expected_published.csv"
-MEASURED = RESULTS_DIR / "three_way_comparison.csv"
+MEASURED = RESULTS_DIR / "legacy_comparison.csv"
 PREDICTORS = ("gremlin", "thermompnn", "tmol")
 TOLERANCE = {"gremlin": 0.005, "thermompnn": 0.02, "tmol": None}
 
@@ -56,7 +56,7 @@ def main() -> int:
     if not shared:
         print("no pairs in common with the published table")
         return 0
-    print(f"{len(shared)} of {len(published)} published pairs present in this run")
+    print(f"Legacy gauge and sign: {len(shared)} of {len(published)} published pairs present")
 
     print(f"\n  {'predictor':<12} {'this run':>10} {'published':>10} "
           f"{'delta':>8} {'max |delta|':>12}")

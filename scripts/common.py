@@ -84,8 +84,13 @@ def ensure_dir(p) -> Path:
 # ---------------------------------------------------------------------------
 
 
+def thermompnn_coupling(additive: float, epistatic: float) -> float:
+    """Lower predicted ddG than expected is favorable."""
+    return additive - epistatic
+
+
 def zero_sum(M: np.ndarray) -> np.ndarray:
-    """Project a 20x20 matrix into the zero-sum gauge (double-centring).
+    """Project a matrix into the zero-sum gauge (double-centring).
 
     Both the measured and the predicted matrices are put through this before
     they are compared, which removes every single-site contribution by

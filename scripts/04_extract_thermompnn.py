@@ -5,7 +5,7 @@ v2_ssm.py writes every double mutant within the distance cutoff -- a few
 hundred thousand rows per domain per mode. This keeps only the 19x19 cells at
 the benchmarked pairs and stores
 
-    coupling(a, b) = ddG_epistatic(a, b) - ddG_additive(a, b)
+    coupling(a, b) = ddG_additive(a, b) - ddG_epistatic(a, b)
 
 which is ThermoMPNN's predicted epistasis, the quantity being compared against
 the measured thermodynamic coupling.
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RESULTS_DIR, load_pairs  # noqa: E402
+from common import RESULTS_DIR, load_pairs, thermompnn_coupling  # noqa: E402
 
 RAW_DIR = RESULTS_DIR / "thermompnn" / "raw"
 OUT_JSON = RESULTS_DIR / "thermompnn" / "couplings.json"
@@ -99,7 +99,6 @@ def main() -> int:
             result[key] = {
                 "additive": additive[(p1, m1, p2, m2)],
                 "epistatic": epistatic[(p1, m1, p2, m2)],
-                "coupling": epistatic[(p1, m1, p2, m2)] - additive[(p1, m1, p2, m2)],
             }
 
     if not result:
@@ -109,6 +108,9 @@ def main() -> int:
             f"{RAW_DIR}/<pdb>_epistatic.csv and at MUTATION above."
         )
 
+    # Refresh older entries too when merging a partial run.
+    for entry in result.values():
+        entry["coupling"] = thermompnn_coupling(entry["additive"], entry["epistatic"])
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(result, indent=0, sort_keys=True) + "\n")
     print(f"  {len(result):,} cells -> {OUT_JSON}")
