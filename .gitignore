@@ -1,0 +1,18 @@
+# Built images: several GB each, rebuilt by containers/build.sh.
+containers/*.sif
+containers/*.sif.partial
+containers/_build/
+
+# Fetched and derived data. Everything here is reproduced by run.sh; only
+# reference/ is tracked.
+data/
+results/
+
+__pycache__/
+*.pyc
+
+# Sandbox-format images (built where apptainer cannot mount a .sif)
+containers/evoguide/
+containers/tmol/
+containers/thermompnn/
+containers/*.partial/

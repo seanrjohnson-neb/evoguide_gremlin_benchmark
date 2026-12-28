@@ -1,0 +1,28 @@
+# FINDINGS section 3j, as published. Per-pair Spearman rho against the
+# measured thermodynamic coupling, 361 cells per pair.
+#
+# Protocol behind these numbers:
+#   gremlin     EvoGuide GREMLIN on the same 40,000-sequence PF00018 alignment
+#   thermompnn  ThermoMPNN-D (seanrjohnson fork), epistatic minus additive
+#   tmol        tmol 0.3.0 `minimize` on PyMOL mutagenesis-wizard rotamers
+#
+# The tmol column is NOT what this repository reproduces: it uses tmol 1.1.0
+# and tmol's own packer instead of PyMOL. See the README.
+pdb,pair,n,gremlin,thermompnn,tmol
+1YP5,Y7-K22,361,0.101685,0.011944,0.056356
+1YP5,F9-W36,361,0.097583,0.000251,0.049768
+1YP5,T29-K40,361,0.323096,-0.020078,0.007108
+1YP5,S37-T52,361,0.115909,0.007856,0.054617
+1ZLM,D24-S41,361,0.044573,-0.004295,0.115156
+1ZLM,T29-T40,361,0.258976,0.058526,0.112875
+1ZLM,T40-T45,361,0.276472,0.085627,0.075303
+2BTT,Y9-K24,361,0.146845,0.079656,0.040322
+2BTT,D10-K24,361,0.130704,-0.059251,0.081888
+2BTT,S31-K42,361,0.329926,-0.041735,0.046325
+2KGT,K32-W37,361,0.079974,0.006120,-0.000992
+2KGT,W36-Y53,361,0.081318,-0.004379,0.102069
+2M0Y,D31-T47,361,0.080591,-0.083515,0.110026
+1GL5,K31-W37,361,0.059318,-0.058065,-0.052676
+1GL5,W36-Y48,361,0.121811,0.023572,-0.030907
+1Y0M,N28-D40,361,0.023499,-0.033647,0.026407
+1Y0M,K31-W37,361,0.166544,-0.065367,0.134972

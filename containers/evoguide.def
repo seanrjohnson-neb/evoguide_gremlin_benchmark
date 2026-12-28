@@ -1,0 +1,60 @@
+# EvoGuide 1.0.0 -- the MSA arm of the benchmark (GREMLIN coevolution).
+#
+# CPU only: EvoGuide's GREMLIN is TensorFlow-CPU and the fit used here
+# (40,000 sequences x 48 columns, 100 full-batch iterations) takes minutes.
+#
+# BUILD, from the repository root:
+#     containers/build.sh evoguide
+#
+# RUN:
+#     apptainer run evoguide.sif coevo alignment.fasta --outdir out
+#     apptainer exec evoguide.sif evoguide-coevo --help
+
+Bootstrap: docker
+From: python:3.10-slim-bookworm
+
+%post
+    set -eu
+    export PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+
+    python -m pip install \
+        https://github.com/nebiolabs/EvoGuide/archive/refs/tags/v1.0.0.tar.gz
+
+    installed="$(python -c 'import evoguide; print(evoguide.__version__)')"
+    test "$installed" = "1.0.0" || {
+        echo "expected EvoGuide 1.0.0, got $installed" >&2
+        exit 1
+    }
+    echo "org.opencontainers.image.version $installed" >> "$APPTAINER_LABELS"
+
+%environment
+    export PYTHONDONTWRITEBYTECODE=1
+    # Quieten TensorFlow's start-up messages; set to 0 to see them.
+    export TF_CPP_MIN_LOG_LEVEL="${TF_CPP_MIN_LOG_LEVEL:-2}"
+
+%runscript
+    case "${1:-}" in
+        coevo) shift; exec evoguide-coevo "$@" ;;
+        groupsim) shift; exec evoguide-groupsim "$@" ;;
+        --version) exec evoguide-coevo --version ;;
+        *)
+            echo "usage: apptainer run evoguide.sif {coevo|groupsim} [options]" >&2
+            exit 2
+            ;;
+    esac
+
+%test
+    evoguide-coevo --version
+    evoguide-groupsim --version
+
+%labels
+    org.opencontainers.image.title EvoGuide
+    org.opencontainers.image.source https://github.com/nebiolabs/EvoGuide
+    org.opencontainers.image.licenses GPL-3.0-or-later
+    role sh3-coupling-benchmark-msa-arm
+
+%help
+    EvoGuide 1.0.0: GREMLIN coevolution analysis of a protein MSA.
+
+    This benchmark uses only `evoguide-coevo`, and only for the coupling tensor
+    it writes to <outdir>/data/gremlin_couplings.npz.
