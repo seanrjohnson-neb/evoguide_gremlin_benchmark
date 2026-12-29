@@ -239,12 +239,10 @@ in the alignment and drops every column where that sequence has a gap. Stage 01
 therefore guarantees the first sequence is gapless, which keeps all modelled
 columns and makes `--filter-on-ref` a no-op.
 
-**The packer is stochastic, so it is measured.** `mutate_to_sequence` runs a
-simulated annealer, where the published protocol's rotamer choice was
-deterministic. Every call is seeded *per structure*, not per run, so a resumed
-run and a fresh one give the same answer for the same structure. Whether that
-is enough is not assumed: stage 07 scores one domain twice, independently, and
-reports the coupling replicate SD as a fraction of the coupling spread.
+**Packer repeatability.** Stage 05 passes seed 11 to each baseline packing
+call and 29 to the 2M0Y replicate. Stage 07 compares the centered scores.
+Older `tmol_energy_rep2` runs defaulted to the same seed as the baseline;
+rerun stage 05 to populate `tmol_energy_seed29` rather than renaming old files.
 
 **The sign of the single-mutant controls.** A predicted ΔΔG is *lower* when
 more stable; Tsuboyama's `ddg` is *higher* when more stable. A strong
@@ -303,11 +301,110 @@ definition files:
 
 ---
 
+## Optional follow-up analyses
+
+Start with the complete `--full` results. Run from the repository root:
+
+```bash
+source ./env.sh
+EG=(apptainer exec --bind "$ROOT:$ROOT" "$EVOGUIDE_SIF" python)
+curl -fLsS https://zenodo.org/records/13345274/files/Megascale.tar.gz -o "$RAW_DIR/Megascale.tar.gz"
+"${EG[@]}" scripts/training_overlap.py
+"${EG[@]}" scripts/enrichment.py
+"${EG[@]}" scripts/gremlin_sensitivity.py
+bash scripts/repacking.sh
+```
+
+**Training overlap.** The [ThermoMPNN-D data release](https://zenodo.org/records/13345274)
+lists all seven constructs in the 239-entry `train` list in `splits.pkl`.
+The separate `Megascale-D-train.csv` contains 1,759 of the 6,137 evaluated
+double substitutions, across six matrices in 2BTT, 2KGT and 2M0Y. These
+are matches by construct ID and both substitutions, not evidence that every
+matching example reached a particular checkpoint. Absence from that CSV
+does not establish a holdout. The separately named `cdna` splits are not
+used to infer membership in the default training list.
+
+`results/training_overlap.csv` also reports the nearest other training
+construct by global sequence identity (matches divided by alignment length,
+including gaps; unknown residues never count as matches). For example,
+1YP5 and 2BTT share 78.7% identity. This screen does not exclude remote
+homology. The script checks the archive checksum and reads only the first
+string list as pickle opcodes without executing the pickle.
+
+**Enrichment.** `results/enrichment.csv` compares the mean centered
+experimental coupling among the highest-ranked 9 or 36 of 361 substitutions
+with the mean over all 361 in that matrix. Boundary ties receive fractional
+weight. The table averages matrices equally; gains are in kcal/mol.
+
+| predictor | mean ρ | top 9 gain | top 36 gain |
+|---|---:|---:|---:|
+| GREMLIN | 0.128 | 0.160 | 0.102 |
+| Rosetta/tmol | 0.081 | 0.045 | 0.049 |
+| ThermoMPNN-D | 0.049 | 0.029 | 0.023 |
+| GREMLIN + tmol, cross-fitted | 0.137 | 0.132 | 0.087 |
+
+For each test matrix, fit nonnegative least squares on centered within-pair
+ranks, excluding **every** matrix sharing its domain or aligned position
+pair. Only the mixing weights are cross-fitted. ThermoMPNN-D is excluded
+from the combination because of training overlap. The combination has
+slightly higher mean rank correlation but lower top-tail gains than GREMLIN
+alone. This is exploratory within SH3, not an independent family test.
+
+**GREMLIN sensitivity.** Baseline effective depth is 10,824.73 from 40,000
+sequences (225.52 per reference position; 48 reference positions, 47 modeled).
+`results/sensitivity/gremlin/summary.csv` compares 50 and 200 iterations
+with 100, identity thresholds 0.7 and 0.9 with 0.8, and pairwise L2 penalties
+0.005 and 0.02 with 0.01, one change at a time. Two 20,000-sequence samples
+retain the reference (seeds 11 and 29). Median within-matrix rank agreement
+with baseline measures ranking stability, not optimizer convergence in loss.
+The same 17 matrices and amino-acid labels are required for every fit.
+
+| change from baseline | median ρ | mean ρ | median rank agreement with baseline |
+|---|---:|---:|---:|
+| none | 0.100 | 0.128 | 1.000 |
+| 50 iterations | 0.065 | 0.113 | 0.979 |
+| 200 iterations | 0.109 | 0.133 | 0.987 |
+| 70% identity | 0.081 | 0.125 | 0.898 |
+| 90% identity | 0.080 | 0.121 | 0.906 |
+| pairwise L2 0.005 | 0.101 | 0.129 | 0.9998 |
+| pairwise L2 0.020 | 0.095 | 0.127 | 0.9994 |
+| half depth, seed 11 | 0.089 | 0.121 | 0.849 |
+| half depth, seed 29 | 0.065 | 0.100 | 0.839 |
+
+Mean ρ exceeded the baseline tmol mean (0.081) in all nine settings, but
+the weakest medians were close to tmol's 0.064. Halving the alignment
+changed rankings more than varying the pairwise penalty. The two samples
+are not enough to estimate subsampling uncertainty. We retain 100 iterations
+rather than choosing a setting on the evaluation data.
+
+**Repacking sensitivity.** The GPU script runs both protocols with seeds
+11 and 29, sequentially. The local protocol repacks all positions within
+8 Å Cα distance of any tested site in that domain, including the sites
+themselves, using the same mask for WT, singles and doubles. This requires
+the pinned tmol 1.1 internal block packer because `mutate_to_sequence`
+skips unchanged identities. Run the script again to resume checkpoints.
+After all four runs, `"${EG[@]}" scripts/repacking_summary.py` reports
+scoring seconds (excluding setup) and writes `results/sensitivity/repacking.csv`
+with per-seed accuracy, replicate rank agreement and relative noise.
+These are protocol comparisons, not a search for a new default.
+
+| protocol | median ρ (11 / 29) | mean ρ across pairs and seeds | median replicate ρ | scoring hours, both seeds |
+|---|---:|---:|---:|---:|
+| mutated sites only | 0.054 / 0.058 | 0.079 | 0.9978 | 5.23 |
+| local repacking | 0.040 / 0.045 | 0.073 | 0.9990 | 5.85 |
+
+Local repacking improved seed-averaged ρ on 8 of 17 matrices and cost
+about 12% more scoring time. Neither protocol showed a clear accuracy
+advantage. Median relative noise was about 3% for both. The fresh seed-11
+baseline differed from the original cached tmol results by up to 0.023
+in per-matrix ρ. The cause is unresolved; use the matched reruns above
+for the protocol comparison, not the original headline baseline.
+
 ## Caveats
 
 **The pairs are preselected.** There is no matched non-contact set, so this
-benchmark does not evaluate contact prediction. Training overlap with
-ThermoMPNN-D has not been established.
+benchmark does not evaluate contact prediction. The neural arm is not
+an independent held-out test (see training overlap above).
 
 **The effect is small.** A weak global correlation and a usefully enriched
 top-of-list are not contradictory —
@@ -320,12 +417,10 @@ combines physically motivated interactions with statistical terms such as
 rotamer preferences. The tmol protocol scores minimized structures, not
 ensembles of folded and unfolded states.
 
-**Only the mutated side chains are repacked.** `mutate_to_sequence` packs the
+**Only the mutated side chains are repacked in the baseline.** `mutate_to_sequence` packs the
 positions that differ from wild type and leaves every other side chain on its
-input rotamer, to relax through Cartesian minimization alone. A second seed
-on 2M0Y gave a centered coupling replicate SD of 3.0% of the score spread
-(Pearson +0.999). This checks repeatability on one domain, not accuracy or
-the effect of broader conformational sampling.
+input rotamer, to relax through Cartesian minimization alone. Repeatability
+across seeds does not establish accuracy.
 
 ---
 

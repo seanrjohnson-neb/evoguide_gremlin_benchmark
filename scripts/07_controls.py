@@ -24,7 +24,7 @@ from common import RESULTS_DIR, TS_ALPHABET, load_pairs, pair_label, zero_sum  #
 
 CELLS = RESULTS_DIR / "cells.npz"
 TMOL_A = RESULTS_DIR / "tmol_energy"
-TMOL_B = RESULTS_DIR / "tmol_energy_rep2"
+TMOL_B = RESULTS_DIR / "tmol_energy_seed29"
 
 # Kyte-Doolittle hydropathy.
 HYDROPATHY = {
@@ -74,7 +74,7 @@ def replicate_noise() -> None:
         print(f"   skipped: no replicate run in {TMOL_B}.")
         print("   Produce one with:")
         print("     apptainer exec --nv containers/tmol.sif python \\")
-        print("       scripts/05_tmol_physics.py 2M0Y --out-dir results/tmol_energy_rep2")
+        print("       scripts/05_tmol_physics.py 2M0Y --seed 29 --out-dir results/tmol_energy_seed29")
         return
 
     pairs = load_pairs()

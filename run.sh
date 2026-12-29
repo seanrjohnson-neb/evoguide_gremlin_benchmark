@@ -85,13 +85,13 @@ if want 04; then
 fi
 
 if want 05; then
-    banner 05 "tmol, the physics arm"
+    banner 05 "tmol, the energy-based arm"
     "${TMOL[@]}" scripts/05_tmol_physics.py "${DOMAINS[@]}"
     if ((REPLICATE)); then
         echo
         echo "--- replicate run on $QUICK_DOMAIN, for the stage 07 noise control ---"
         "${TMOL[@]}" scripts/05_tmol_physics.py "$QUICK_DOMAIN" \
-            --out-dir "$RESULTS_DIR/tmol_energy_rep2"
+            --seed 29 --out-dir "$RESULTS_DIR/tmol_energy_seed29"
     fi
 fi
 
