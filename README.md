@@ -1,6 +1,42 @@
-# How well does coevolution predict coupling at measured SH3 residue pairs?
+# Can nine double mutants improve SH3 stability?
 
-A self-contained benchmark on one narrow, falsifiable question:
+Given two preselected positions and nine picks from 361 double substitutions,
+how often would we have improved on wild type, how good was the best pick,
+and how soon did we find the most stable measured double mutant?
+
+## Engineering results (FAMSA, 52 position pairs)
+
+| Ranking | Mean number better than WT out of 9 | At least one ≥+0.5 | Mean best of 9 vs WT | Best of 361 in first 9 | Median rank of best |
+|---|---:|---:|---:|---:|---:|
+| ThermoMPNN-D epistatic ΔΔG | 2.04 | 17/52 | +0.062 | 27/52 | 8 |
+| ThermoMPNN-D additive ΔΔG | 1.56 | 11/52 | −0.130 | 16/52 | 13.5 |
+| tmol minimized energy | 0.83 | 9/52 | −0.269 | 6/52 | 86.5 |
+| GREMLIN coupling | 0.69 | 9/52 | −0.321 | 9/52 | 164 |
+| Random without replacement (expected) | 0.25 | 7.2% | −1.103 | 2.5% | 181 |
+
+Each pair gets nine picks and equal weight. Improvement is the measured
+Fig. 4 `dG` minus the WT cell **in the same matrix**, in kcal/mol. The
++0.5 threshold is descriptive, not a test of statistical significance.
+Only 33/52 pairs have any measured improvement and only 24/52 reach +0.5.
+ThermoMPNN-D's epistatic predictions found at least one improvement in
+25/52 pairs and reached +0.5 in 17/24 where possible. The best of nine
+excludes WT, so it can be worse than WT. Even recovering the best of 361
+does not imply stabilization.
+
+These are retrospective results, **not held-out success rates**. The public
+ThermoMPNN-D training list covers 20/24 constructs (47/52 pairs), and
+the measurements have finite precision. The best measured variant need
+not be the true optimum. Repeated constructs and aligned pairs also limit
+generalization.
+
+Stage 07 ranks lower predicted ΔΔG or lower minimized double-mutant energy
+first, without removing single-site effects. GREMLIN here is the centered
+pair coupling, not a full sequence score. The random baseline averages
+uniform nine-member samples analytically. With stages 00–06 cached, run
+`./run.sh --full --stage 07` to regenerate `results/famsa_full/engineering.csv`,
+including coupling-only controls for both structural models.
+
+## Separate question: can the models predict coupling?
 
 > Given two experimentally selected positions, does evolutionary
 > coupling predict **which amino-acid combinations** belong there — and does it
@@ -194,6 +230,7 @@ Pfam uses `results/` for full runs and `results/pfam_quick/` for quick runs:
 | `legacy_comparison.csv` | Pfam only: historical scoring for comparison to §3j |
 | `strata.csv` | full FAMSA only: subset summaries |
 | `enrichment.csv` | full runs: per-matrix top-tail gains and cross-fitted comparison |
+| `engineering.csv` | full runs: stability relative to WT, nine-pick outcomes and rank of the measured optimum |
 | `cells.npz` | every compared cell, for re-analysis without re-running |
 | `pairs.json` | the benchmarked pairs and their measured matrices |
 | `evoguide/` | the full EvoGuide dashboard bundle, including the coupling tensor |

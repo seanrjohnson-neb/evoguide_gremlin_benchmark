@@ -106,6 +106,7 @@ if want 07; then
     banner 07 "controls"
     "${EG[@]}" scripts/07_controls.py
     if [[ "$SCOPE" == full ]]; then
+        "${EG[@]}" scripts/engineering.py
         "${EG[@]}" scripts/enrichment.py
     fi
 fi
