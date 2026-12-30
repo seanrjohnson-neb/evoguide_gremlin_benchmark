@@ -1,14 +1,3 @@
-# EvoGuide -- commit and archive digest supplied by containers/build.sh.
-#
-# CPU only: EvoGuide's GREMLIN is TensorFlow-CPU.
-#
-# BUILD, from the repository root:
-#     containers/build.sh evoguide
-#
-# RUN:
-#     apptainer run evoguide.sif coevo alignment.fasta --outdir out
-#     apptainer exec evoguide.sif evoguide-coevo --help
-
 Bootstrap: docker
 From: python:3.10-slim-bookworm
 
@@ -16,42 +5,19 @@ From: python:3.10-slim-bookworm
     set -eu
     export PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 
-    digest="{{ sha256 }}"
+    commit=07ef12869bce4fb70ecc22027a23801ed5305420
+    digest=70404bbe1dc6e864d268b0caf89e505ffb308d2049ec3fdd4b63dae9dfb2eeef
     python -m pip install \
-        "https://codeload.github.com/nebiolabs/EvoGuide/tar.gz/{{ commit }}#sha256=$digest"
+        "https://codeload.github.com/nebiolabs/EvoGuide/tar.gz/$commit#sha256=$digest" \
+        matplotlib==3.10.7
 
-    installed="$(python -c 'import evoguide; print(evoguide.__version__)')"
-    echo "org.opencontainers.image.revision {{ commit }}" >> "$APPTAINER_LABELS"
-    echo "org.opencontainers.image.version $installed" >> "$APPTAINER_LABELS"
+    echo "org.opencontainers.image.revision $commit" >> "$APPTAINER_LABELS"
 
 %environment
     export PYTHONDONTWRITEBYTECODE=1
-    # Quieten TensorFlow's start-up messages; set to 0 to see them.
-    export TF_CPP_MIN_LOG_LEVEL="${TF_CPP_MIN_LOG_LEVEL:-2}"
-
-%runscript
-    case "${1:-}" in
-        coevo) shift; exec evoguide-coevo "$@" ;;
-        groupsim) shift; exec evoguide-groupsim "$@" ;;
-        --version) exec evoguide-coevo --version ;;
-        *)
-            echo "usage: apptainer run evoguide.sif {coevo|groupsim} [options]" >&2
-            exit 2
-            ;;
-    esac
+    export TF_CPP_MIN_LOG_LEVEL=2
+    export MPLBACKEND=Agg
 
 %test
     evoguide-coevo --version
-    evoguide-groupsim --version
-
-%labels
-    org.opencontainers.image.title EvoGuide
-    org.opencontainers.image.source https://github.com/nebiolabs/EvoGuide
-    org.opencontainers.image.licenses GPL-3.0-or-later
-    role sh3-coupling-benchmark-msa-arm
-
-%help
-    EvoGuide: GREMLIN coevolution analysis of a protein MSA.
-
-    This benchmark uses only `evoguide-coevo`, and only for the coupling tensor
-    it writes to <outdir>/data/gremlin_couplings.npz.
+    python -c 'import matplotlib.pyplot, scipy.stats'

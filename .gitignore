@@ -1,21 +1,8 @@
-# Built images: several GB each, rebuilt by containers/build.sh.
-containers/*.sif
-containers/*.sif.partial
-containers/_build/
-
-# Fetched and derived data. Everything here is reproduced by run.sh; only
-# reference/ is tracked.
-data/
-results/
-
+/containers/*/
+/containers/*.sif
+/data/
+/results/
+/reference/SH3_FAMSA_alignment.fasta
+/IMPROVEMENT_PLAN.md
 __pycache__/
 *.pyc
-
-# Sandbox-format images (built where apptainer cannot mount a .sif)
-containers/evoguide/
-containers/evoguide-*/
-reference/SH3_FAMSA_alignment.fasta
-containers/tmol/
-containers/thermompnn/
-containers/*.partial/
-IMPROVEMENT_PLAN.md
