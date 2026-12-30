@@ -2,7 +2,9 @@
 """Stage 01: produce the SH3 alignment GREMLIN is fitted to, and the
 construct-to-column maps the benchmark needs.
 
-Two outputs, both under data/msa/:
+In FAMSA mode verify the frozen alignment and index construct residues
+directly, retaining terminal residues and reference-gap columns.
+Historical Pfam mode has two outputs under data/msa/:
 
   sh3_40k.fasta    40,000 PF00018 sequences on the 48 GLOBAL match columns --
                    not reference-anchored, so every member protein occupies the
@@ -35,7 +37,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DATA_DIR, PDB_TO_PFAM_ROW, RAW_DIR, REFERENCE_DIR, ensure_dir  # noqa: E402
+from common import (DATA_DIR, FAMSA, PDB_TO_PFAM_ROW, RAW_DIR, REFERENCE_DIR,
+                    ensure_dir, famsa_constructs, fasta_records)
 
 MSA_DIR = DATA_DIR / "msa"
 MSA_FASTA = MSA_DIR / "sh3_40k.fasta"
@@ -167,6 +170,27 @@ def write_fasta(records, path: Path) -> None:
             fh.write(f">{name}\n{seq}\n")
 
 
+def prepare_famsa():
+    path = MSA_DIR / "SH3_FAMSA_alignment.fasta"
+    with gzip.open(REFERENCE_DIR / (path.name + ".gz"), "rb") as src, path.open("wb") as dst:
+        shutil.copyfileobj(src, dst)
+    if sha256_of(path) != os.environ["FAMSA_FASTA_SHA256"]:
+        raise SystemExit(f"checksum mismatch: {path}")
+    constructs = famsa_constructs()
+    rows = {}
+    for name, seq in fasta_records(path):
+        if name not in constructs:
+            continue
+        if name in rows or seq.replace("-", "") != constructs[name]:
+            raise SystemExit(f"{name}: duplicate or mismatched FAMSA construct")
+        rows[name] = {"residues": constructs[name],
+                      "match_col": [i for i, aa in enumerate(seq, 1) if aa != "-"]}
+    if rows.keys() != constructs.keys():
+        raise SystemExit(f"missing FAMSA constructs: {constructs.keys() - rows.keys()}")
+    (MSA_DIR / "famsa_rows.json").write_text(json.dumps(rows, indent=1))
+    print(f"Verified {path} and mapped {len(rows)} exact construct sequences")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -179,6 +203,9 @@ def main() -> int:
     args = ap.parse_args()
 
     ensure_dir(MSA_DIR)
+    if FAMSA:
+        prepare_famsa()
+        return 0
     expected_sha = os.environ.get("MSA_FASTA_SHA256")
 
     if args.rebuild_msa:

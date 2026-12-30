@@ -18,6 +18,7 @@ Run inside evoguide.sif.
 
 from __future__ import annotations
 
+import csv
 import json
 import sys
 from pathlib import Path
@@ -27,6 +28,7 @@ from scipy.stats import spearmanr, wilcoxon
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
+    FAMSA,
     GR_ALPHABET,
     RESULTS_DIR,
     TS_ALPHABET,
@@ -36,6 +38,7 @@ from common import (  # noqa: E402
     thermompnn_coupling,
     zero_sum,
 )
+from compare_to_published import PUBLISHED, read as read_published
 
 NPZ = RESULTS_DIR / "evoguide" / "data" / "gremlin_couplings.npz"
 TMPNN_JSON = RESULTS_DIR / "thermompnn" / "couplings.json"
@@ -69,8 +72,7 @@ def load_gremlin():
     # Zero-sum gauge for every (i, j) block at once.
     w = (w - w.mean(1, keepdims=True) - w.mean(3, keepdims=True)
          + w.mean((1, 3), keepdims=True))
-    # msa_pos is the 1-based alignment column of each modelled column, and the
-    # alignment IS the match-column alignment, so msa_pos == match column.
+    # msa_pos indexes the input MSA, including columns where the reference gaps.
     column_of = {int(c): k for k, c in enumerate(z["msa_pos"])}
     assert str(z["alphabet"]) == GR_ALPHABET, str(z["alphabet"])
     return w, column_of
@@ -177,11 +179,9 @@ def main() -> int:
         c1 = column_of.get(p["match_col1"])
         c2 = column_of.get(p["match_col2"])
         if c1 is None or c2 is None:
-            # A column the gap filter removed from the model.
-            print(f"   {pdb} {label}: match column "
-                  f"{p['match_col1'] if c1 is None else p['match_col2']} "
-                  f"is not in the model, skipped")
-            continue
+            raise SystemExit(f"{pdb} {label}: MSA column "
+                             f"{p['match_col1'] if c1 is None else p['match_col2']} "
+                             "not in the fitted model")
 
         measured = np.array(
             [[np.nan if v is None else v for v in row] for row in p["coupling"]],
@@ -258,12 +258,30 @@ def main() -> int:
         raise SystemExit("nothing comparable -- are stages 04 and 05 complete?")
 
     header = ["pdb", "pair", "n", *PREDICTORS]
-    for path, records in ((OUT_CSV, rows), (LEGACY_CSV, legacy_rows)):
+    outputs = [(OUT_CSV, rows)]
+    if not FAMSA:
+        outputs.append((LEGACY_CSV, legacy_rows))
+    for path, records in outputs:
         with open(path, "w") as fh:
             fh.write(",".join(header) + "\n")
             for row in records:
                 fh.write(",".join(str(row[k]) for k in header) + "\n")
     np.savez_compressed(OUT_CELLS, **cells)
+
+    if FAMSA and len(rows) > 1:
+        original = read_published(PUBLISHED)
+        shared = [r for r in rows if (r["pdb"], r["pair"]) in original]
+        added = [r for r in rows if (r["pdb"], r["pair"]) not in original]
+        if len(shared) != 17 or len(added) != 35:
+            raise SystemExit("expected 17 original and 35 additional pairs")
+        with (RESULTS_DIR / "strata.csv").open("w", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(["subset", "predictor", "matrices", "median", "mean", "positive"])
+            for subset, group in (("original", shared), ("additional", added), ("all", rows)):
+                for name in PREDICTORS:
+                    rho = np.array([r[name] for r in group])
+                    writer.writerow([subset, name, len(group), np.median(rho),
+                                     rho.mean(), (rho > 0).sum()])
 
     print(f"\n=== {len(rows)} matrices across "
           f"{len({r['pdb'] for r in rows})} SH3 domains ===")

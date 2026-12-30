@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RESULTS_DIR, load_pairs, thermompnn_coupling  # noqa: E402
+from common import RESULTS_DIR, TS_ALPHABET, load_pairs, thermompnn_coupling  # noqa: E402
 
 RAW_DIR = RESULTS_DIR / "thermompnn" / "raw"
 OUT_JSON = RESULTS_DIR / "thermompnn" / "couplings.json"
@@ -89,12 +90,20 @@ def main() -> int:
         additive = read_mode(pdb, "additive", positions)
         epistatic = read_mode(pdb, "epistatic", positions)
 
-        shared = set(additive) & set(epistatic)
-        missing = (set(additive) | set(epistatic)) - shared
-        if missing:
-            print(f"    {pdb}: {len(missing)} cells present in only one mode, dropped")
+        expected = set()
+        for p in pairs:
+            if p["pdb"] != pdb:
+                continue
+            (i, wt_i), (j, wt_j) = sorted([(p["pos1"], p["wt1"]), (p["pos2"], p["wt2"])])
+            expected.update((i, a, j, b) for a in TS_ALPHABET if a != wt_i
+                            for b in TS_ALPHABET if b != wt_j)
+        for mode, values in (("additive", additive), ("epistatic", epistatic)):
+            missing = [k for k in expected if k not in values or not math.isfinite(values[k])]
+            if missing:
+                raise SystemExit(f"{pdb} {mode}: missing or nonfinite {len(missing)} cells; "
+                                 f"check cutoff and regenerate {RAW_DIR}/{pdb}_{mode}.csv")
 
-        for (p1, m1, p2, m2) in sorted(shared):
+        for (p1, m1, p2, m2) in sorted(expected):
             key = f"{pdb}:{p1}{m1}:{p2}{m2}"
             result[key] = {
                 "additive": additive[(p1, m1, p2, m2)],

@@ -84,7 +84,9 @@ MSG
 fi
 
 image_path() {
-    if [[ "$FORMAT" == sandbox ]]; then echo "$SIF_DIR/$1"; else echo "$SIF_DIR/$1.sif"; fi
+    local name="$1"
+    if [[ "$name" == evoguide ]]; then name="evoguide-$EVOGUIDE_COMMIT"; fi
+    if [[ "$FORMAT" == sandbox ]]; then echo "$SIF_DIR/$name"; else echo "$SIF_DIR/$name.sif"; fi
 }
 
 build_one() {
@@ -101,7 +103,10 @@ build_one() {
     # something the "exists, skipping" check above would believe.
     local extra=()
     [[ "$FORMAT" == sandbox ]] && extra=(--sandbox)
-    rm -rf "$image.partial"
+    if [[ "$name" == evoguide ]]; then
+        extra+=(--build-arg "commit=$EVOGUIDE_COMMIT" --build-arg "sha256=$EVOGUIDE_SHA256")
+    fi
+    [[ ! -e "$image.partial" ]] || { echo "unfinished build: $image.partial" >&2; exit 1; }
     "${APPTAINER_BUILD[@]}" "${extra[@]}" "$image.partial" "$def"
     mv "$image.partial" "$image"
     echo "=== $name: ok"

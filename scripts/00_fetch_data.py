@@ -9,9 +9,7 @@ unpacked.
     python scripts/00_fetch_data.py              Tsuboyama data only
     python scripts/00_fetch_data.py --rebuild-msa  also fetch Pfam PF00018
 
-Without --rebuild-msa the alignment comes from reference/sh3_40k.fasta.gz,
-which is vendored precisely so that a Pfam release does not silently change
-the GREMLIN fit underneath the benchmark.
+Without --rebuild-msa the selected alignment is vendored in reference/.
 """
 
 from __future__ import annotations
@@ -26,7 +24,8 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import ALL_DOMAINS, PDB_DIR, RAW_DIR, TABLES_DIR, ensure_dir  # noqa: E402
+from common import (ALL_DOMAINS, FAMSA, PDB_DIR, RAW_DIR, TABLES_DIR,
+                    ensure_dir, famsa_constructs)
 
 USER_AGENT = "sh3-coupling-benchmark/1.0 (+https://github.com/RosettaCommons/tmol)"
 CHUNK = 1 << 20
@@ -144,9 +143,9 @@ def main() -> int:
         af_dir / env("TSUBOYAMA_AF_FILE"),
         env("TSUBOYAMA_AF_SHA256"),
     )
-    # 1,726 AlphaFold models are in the archive; the benchmark needs seven.
-    extract_members(af_zip, PDB_DIR, [f"{pdb}.pdb" for pdb in ALL_DOMAINS])
-    for pdb in ALL_DOMAINS:
+    domains = list(famsa_constructs()) if FAMSA else ALL_DOMAINS
+    extract_members(af_zip, PDB_DIR, [f"{pdb}.pdb" for pdb in domains])
+    for pdb in domains:
         path = PDB_DIR / "AlphaFold_model_PDBs" / f"{pdb}.pdb"
         if not path.exists():
             raise SystemExit(f"expected {path} after extraction")
@@ -160,7 +159,7 @@ def main() -> int:
             RAW_DIR / "pfam" / f"{env('PFAM_ACCESSION')}_full.gz",
             env("PFAM_SHA256"),
         )
-    else:
+    elif not FAMSA:
         print("\nPfam alignment not fetched; stage 01 will use the vendored "
               "reference/sh3_40k.fasta.gz\n  (pass --rebuild-msa to rebuild it "
               "from Pfam instead)")

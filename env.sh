@@ -38,7 +38,8 @@ _resolve_image() {
         echo "$SIF_DIR/$name.sif"   # the path the error message should name
     fi
 }
-export EVOGUIDE_SIF="$(_resolve_image evoguide)"
+export EVOGUIDE_COMMIT="07ef12869bce4fb70ecc22027a23801ed5305420"
+export EVOGUIDE_SIF="$(_resolve_image "evoguide-$EVOGUIDE_COMMIT")"
 export TMOL_SIF="$(_resolve_image tmol)"
 export THERMOMPNN_SIF="$(_resolve_image thermompnn)"
 
@@ -61,12 +62,8 @@ fi
 # Upstream software
 # ---------------------------------------------------------------------------
 
-# EvoGuide (GPL-3.0). containers/evoguide.def pip-installs this tarball
-# directly; the pin lives in the def, as it does for tmol and ThermoMPNN-D.
-export EVOGUIDE_VERSION="1.0.0"
-export EVOGUIDE_REPO="nebiolabs/EvoGuide"
-export EVOGUIDE_TAG="v${EVOGUIDE_VERSION}"
-export EVOGUIDE_URL="https://github.com/${EVOGUIDE_REPO}/archive/refs/tags/${EVOGUIDE_TAG}.tar.gz"
+# Archive of the commit above, including the reference-gap export fix.
+export EVOGUIDE_SHA256="70404bbe1dc6e864d268b0caf89e505ffb308d2049ec3fdd4b63dae9dfb2eeef"
 
 # tmol (BSD-3-Clause), Leaver-Fay et al., arXiv:2611.21857.
 # cu12 and not cu13: cu130 wheels will not load against a CUDA 12.x driver.
@@ -111,6 +108,7 @@ export PFAM_SHA256="bd5b198f15bd5a1773a66753fc1e825d918f122a27aceca26eabd859afee
 # The derived alignment, vendored so GREMLIN is pinned against Pfam drift.
 export MSA_GZ="$REFERENCE_DIR/sh3_40k.fasta.gz"
 export MSA_FASTA_SHA256="25564269253446a309a82775fde1b220a1ce2025e382b258a793d8e560cb9836"
+export FAMSA_FASTA_SHA256="cf60139d1496ee25ce8c14c5132b29f6811cbe31dfe50f76de0ed8834099c761"
 
 # ---------------------------------------------------------------------------
 # Analysis parameters (these are the numbers FINDINGS section 3i/3j used)
@@ -129,7 +127,8 @@ export THERMOMPNN_BATCH_SIZE=2048
 
 export TMOL_SEED=11
 
-# The seven SH3 domains, and the Pfam full-alignment row each construct maps on
-# to. Verified residue-for-residue in FINDINGS section 3i.
+# The expanded set includes a pair with a 20.41 A CA separation.
+if [[ "${SH3_ALIGNMENT:-pfam}" == famsa ]]; then
+    export THERMOMPNN_DISTANCE=21.0
+fi
 export QUICK_DOMAIN="2M0Y"
-export ALL_DOMAINS="1YP5 1ZLM 2BTT 2KGT 2M0Y 1GL5 1Y0M"

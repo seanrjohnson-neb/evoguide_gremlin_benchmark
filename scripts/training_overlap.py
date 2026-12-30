@@ -7,7 +7,7 @@ import pickletools
 import tarfile
 from collections import defaultdict
 
-from common import (RAW_DIR, RESULTS_DIR, TS_ALPHABET, load_constructs, load_pairs,
+from common import (RAW_DIR, RESULTS_DIR, TS_ALPHABET, famsa_constructs, load_constructs, load_pairs,
                     needleman_wunsch, pair_label)
 
 
@@ -39,6 +39,8 @@ def main():
     pairs = load_pairs()
     domains = {p["pdb"] for p in pairs}
     constructs = load_constructs()
+    if any("famsa_row" in p for p in pairs):
+        constructs.update(famsa_constructs())
     direct = defaultdict(set)
     with tarfile.open(path) as archive:
         train = training_ids(archive.extractfile("Megascale/splits.pkl").read())

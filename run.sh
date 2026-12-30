@@ -2,8 +2,9 @@
 # Reproduce the SH3 coupling benchmark end to end.
 #
 #   ./run.sh --quick            one pair, ~30 minutes   (the default)
-#   ./run.sh --full             all 17 pairs, ~4 GPU-hours
-#   ./run.sh --stage 05         one stage, on the current scope
+#   ./run.sh --full             all 52 FAMSA pairs
+#   ./run.sh --pfam --full      historical 17-pair benchmark
+#   ./run.sh --stage 05         one stage, quick scope
 #   ./run.sh --full --stage 05
 #
 # Options:
@@ -20,6 +21,7 @@ source ./env.sh
 
 SCOPE=quick
 ONLY_STAGE=""
+export SH3_ALIGNMENT=famsa
 REBUILD_MSA=0
 REPLICATE=1
 
@@ -28,17 +30,17 @@ while [[ $# -gt 0 ]]; do
         --quick) SCOPE=quick; shift ;;
         --full) SCOPE=full; shift ;;
         --stage) ONLY_STAGE="$2"; shift 2 ;;
-        --rebuild-msa) REBUILD_MSA=1; shift ;;
+        --pfam) SH3_ALIGNMENT=pfam; shift ;;
+        --rebuild-msa) SH3_ALIGNMENT=pfam; REBUILD_MSA=1; shift ;;
         --no-replicate) REPLICATE=0; shift ;;
         -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
 
-if [[ "$SCOPE" == "quick" ]]; then
-    DOMAINS=($QUICK_DOMAIN)
-else
-    DOMAINS=($ALL_DOMAINS)
+export SH3_SCOPE="$SCOPE"
+if [[ "$SH3_ALIGNMENT" != pfam || "$SCOPE" != full ]]; then
+    export RESULTS_DIR="$RESULTS_DIR/${SH3_ALIGNMENT}_${SCOPE}"
 fi
 
 for sif in "$EVOGUIDE_SIF" "$TMOL_SIF" "$THERMOMPNN_SIF"; do
@@ -55,7 +57,7 @@ want() { [[ -z "$ONLY_STAGE" || "$ONLY_STAGE" == "$1" || "$ONLY_STAGE" == "${1#0
 
 banner() { printf '\n==================== stage %s: %s ====================\n' "$1" "$2"; }
 
-echo "scope: $SCOPE (${DOMAINS[*]})"
+echo "alignment: $SH3_ALIGNMENT, scope: $SCOPE, results: $RESULTS_DIR"
 
 if want 00; then
     banner 00 "fetch and verify the input data"
@@ -81,12 +83,12 @@ fi
 
 if want 04; then
     banner 04 "ThermoMPNN-D, the learned arm"
-    scripts/04_thermompnn.sh "${DOMAINS[@]}"
+    scripts/04_thermompnn.sh
 fi
 
 if want 05; then
     banner 05 "tmol, the energy-based arm"
-    "${TMOL[@]}" scripts/05_tmol_physics.py "${DOMAINS[@]}"
+    "${TMOL[@]}" scripts/05_tmol_physics.py
     if ((REPLICATE)); then
         echo
         echo "--- replicate run on $QUICK_DOMAIN, for the stage 07 noise control ---"
@@ -103,11 +105,14 @@ fi
 if want 07; then
     banner 07 "controls"
     "${EG[@]}" scripts/07_controls.py
+    if [[ "$SCOPE" == full ]]; then
+        "${EG[@]}" scripts/enrichment.py
+    fi
 fi
 
-if [[ -z "$ONLY_STAGE" ]]; then
+if [[ -z "$ONLY_STAGE" && "$SH3_ALIGNMENT" == pfam && "$SCOPE" == full ]]; then
     banner "--" "compare against the published numbers"
-    "${EG[@]}" scripts/compare_to_published.py || true
+    "${EG[@]}" scripts/compare_to_published.py
 fi
 
 echo

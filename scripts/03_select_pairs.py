@@ -4,10 +4,9 @@
 Tsuboyama et al. measured complete 20x20 double-mutant matrices for a few
 hundred residue pairs. This stage keeps the ones that
 
-  * belong to one of the seven SH3 domains the benchmark uses,
+  * belong to a construct in the selected alignment,
   * are complete (all 400 cells measured), and
-  * have both positions in a Pfam PF00018 *match* column, so that both have a
-    column in the single shared GREMLIN model.
+  * have both positions mapped to distinct alignment columns.
 
 It writes results/pairs.json: for each surviving pair, the Tsuboyama construct
 positions, the wild-type residues, the match columns, and the measured 20x20
@@ -18,13 +17,13 @@ failure modes that would produce a plausible-looking wrong answer:
 
   1. The amino-acid index order is read out of the site table's header rather
      than assumed, then confirmed against the measured single-mutant profiles.
-  2. Each construct is aligned to its Pfam row and the identity is reported;
-     a construct that stopped matching its row would misplace every position.
+  2. FAMSA constructs must match exactly; historical Pfam rows are aligned.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,10 +32,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
     DATA_DIR,
+    FAMSA,
     PDB_TO_PFAM_ROW,
+    QUICK_DOMAIN,
     RESULTS_DIR,
     TS_ALPHABET,
     ensure_dir,
+    famsa_constructs,
     load_constructs,
     load_double_mutant_blocks,
     load_single_mutant_ddg,
@@ -101,37 +103,41 @@ def check_alphabet_against_profiles(dg_blocks, singles) -> None:
 
 
 def main() -> int:
-    rows_json = DATA_DIR / "msa" / "pfam_rows.json"
+    rows_json = DATA_DIR / "msa" / ("famsa_rows.json" if FAMSA else "pfam_rows.json")
     if not rows_json.exists():
         raise SystemExit(f"missing {rows_json} -- run stage 01 first")
-    pfam_rows = json.loads(rows_json.read_text())
+    rows = json.loads(rows_json.read_text())
 
     print(f"amino-acid order from the site table header: {verify_ts_alphabet()}")
 
     print("loading the double-mutant table (about 270,000 rows)")
     coupling_blocks = load_double_mutant_blocks(value_column="thermo_dynamics")
     dg_blocks = load_double_mutant_blocks(value_column="dG")
-    constructs = load_constructs()
+    constructs = famsa_constructs() if FAMSA else load_constructs()
+    row_names = {k: k for k in constructs} if FAMSA else PDB_TO_PFAM_ROW
     singles = load_single_mutant_ddg()
 
     # Restrict the cross-check to the domains in play; it is about this
     # benchmark's data, not about the whole Tsuboyama release.
     check_alphabet_against_profiles(
-        {k: v for k, v in dg_blocks.items() if k in PDB_TO_PFAM_ROW}, singles
+        {k: v for k, v in dg_blocks.items() if k in row_names}, singles
     )
 
     pairs = []
-    for pdb, row_name in PDB_TO_PFAM_ROW.items():
+    for pdb, row_name in row_names.items():
         if pdb not in coupling_blocks:
             print(f"\n{pdb}: no complete 20x20 blocks")
             continue
         construct = constructs[pdb]
-        row = pfam_rows[row_name]
-        alignment = needleman_wunsch(construct, row["residues"])
+        row = rows[row_name]
+        if FAMSA and construct != row["residues"]:
+            raise SystemExit(f"{pdb}: mapping disagrees with the reference construct")
+        alignment = (dict(enumerate(range(len(construct)))) if FAMSA
+                     else needleman_wunsch(construct, row["residues"]))
         identical = sum(1 for i, j in alignment.items()
                         if construct[i] == row["residues"][j])
         print(f"\n{pdb} ({row_name}): construct {len(construct)} aa, "
-              f"{identical}/{len(alignment)} identical to the Pfam row")
+              f"{identical}/{len(alignment)} identical to the alignment row")
         if identical < 0.9 * len(alignment):
             raise SystemExit(
                 f"{pdb}: only {identical}/{len(alignment)} residues agree with "
@@ -172,7 +178,7 @@ def main() -> int:
                   f"measured SD {np.nanstd(M):.3f} kcal/mol")
             pairs.append({
                 "pdb": pdb,
-                "pfam_row": row_name,
+                ("famsa_row" if FAMSA else "pfam_row"): row_name,
                 "pos1": pos1, "wt1": wt1,
                 "pos2": pos2, "wt2": wt2,
                 "match_col1": col1, "match_col2": col2,
@@ -184,8 +190,14 @@ def main() -> int:
                              for rowvals in M],
             })
 
-    if not pairs:
-        raise SystemExit("no pairs survived selection")
+    expected = 52 if FAMSA else 17
+    if len(pairs) != expected:
+        raise SystemExit(f"expected {expected} complete matrices, found {len(pairs)}")
+    if os.environ.get("SH3_SCOPE") == "quick":
+        pairs = [p for p in pairs if p["pdb"] == QUICK_DOMAIN
+                 and (p["pos1"], p["pos2"]) == (31, 47)]
+        if len(pairs) != 1:
+            raise SystemExit("expected exactly one 2M0Y D31-T47 matrix")
 
     ensure_dir(RESULTS_DIR)
     out = {

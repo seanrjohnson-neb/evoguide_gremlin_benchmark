@@ -55,6 +55,7 @@ PDB_TO_PFAM_ROW = {
 
 ALL_DOMAINS = list(PDB_TO_PFAM_ROW)
 QUICK_DOMAIN = "2M0Y"
+FAMSA = os.environ.get("SH3_ALIGNMENT", "pfam") == "famsa"
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -82,6 +83,28 @@ def ensure_dir(p) -> Path:
 # ---------------------------------------------------------------------------
 # Gauge
 # ---------------------------------------------------------------------------
+
+
+def fasta_records(path: Path):
+    name = None
+    parts = []
+    with path.open() as fh:
+        for line in fh:
+            if line.startswith(">"):
+                if name is not None:
+                    yield name, "".join(parts)
+                name = line[1:].split()[0]
+                parts = []
+            else:
+                parts.append(line.strip())
+    if name is not None:
+        yield name, "".join(parts)
+
+
+def famsa_constructs():
+    # Circular permutations cannot be mapped by a sequential alignment.
+    return {k: s for k, s in fasta_records(REFERENCE_DIR / "sh3_constructs_28.fasta")
+            if k not in {"1TUC", "1TUD"}}
 
 
 def thermompnn_coupling(additive: float, epistatic: float) -> float:

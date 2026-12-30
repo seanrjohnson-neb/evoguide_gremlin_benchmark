@@ -210,8 +210,7 @@ def main() -> int:
                 sequence = list(wt_sequence)
                 for pos, aa in substitutions.items():
                     sequence[pos - 1] = aa
-                # Seeded per structure, not per run, so a resumed run and a
-                # fresh one produce the same number for the same structure.
+                # Use the same requested seed regardless of resume order.
                 pose = mutate_to_sequence(
                     wt_pose, 0, "".join(sequence), sfxn, seed=args.seed
                 )
@@ -225,17 +224,20 @@ def main() -> int:
             total = scorer(minimized.coords)
             energies[name] = float(total.detach().cpu().reshape(-1)[0])
 
-            if done % 50 == 0 or done == len(todo) or (args.experiment and done == 1):
+            if not np.isfinite(energies[name]):
+                raise SystemExit(f"{pdb} {name}: nonfinite tmol energy")
+            if done % 50 == 0 or done == len(todo) or done == 1:
                 elapsed = time.time() - start
                 if args.experiment:
                     with (out_dir / "timing.csv").open("a") as log:
                         print(pdb, len(energies), elapsed, done, sep=",", file=log)
-                dest.write_text(json.dumps(energies, sort_keys=True))
+                partial = dest.with_suffix(".partial")
+                partial.write_text(json.dumps(energies, sort_keys=True))
+                partial.replace(dest)
                 print(f"  {pdb}: {done}/{len(todo)}  "
                       f"{elapsed:.0f}s  {elapsed / done:.2f}s/structure",
                       flush=True)
 
-        dest.write_text(json.dumps(energies, sort_keys=True))
         print(f"  {pdb}: {len(energies)} energies -> {dest}")
 
     print("\nstage 05 complete")

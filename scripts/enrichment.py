@@ -23,7 +23,7 @@ def ranks(values):
 
 def main():
     pairs = load_pairs()
-    if len(pairs) != 17:
+    if len(pairs) not in (17, 52):
         raise SystemExit("Run the full benchmark first")
     cells = np.load(RESULTS_DIR / "cells.npz")
     keys = [f"{p['pdb']}:{pair_label(p)}" for p in pairs]
@@ -31,9 +31,9 @@ def main():
     truth = np.stack([cells[k + ":measured"] for k in keys])
     arms = {name: np.stack([cells[f"{k}:{name}"] for k in keys])
             for name in ("gremlin", "tmol", "thermompnn")}
-    if truth.shape != (17, 361) or not np.isfinite([truth, *arms.values()]).all():
-        raise ValueError("expected complete finite 17 x 361 scores")
-    # Exclude ThermoMPNN from fitting because all domains occur in the train list.
+    if truth.shape != (len(pairs), 361) or not np.isfinite([truth, *arms.values()]).all():
+        raise ValueError("expected 361 finite scores per matrix")
+    # Exclude ThermoMPNN from fitting because of training overlap.
     x = np.stack([np.stack([ranks(a), ranks(b)], axis=1)
                   for a, b in zip(arms["gremlin"], arms["tmol"])])
     y = np.stack([ranks(row) for row in truth])

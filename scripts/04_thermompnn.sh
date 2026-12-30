@@ -8,8 +8,7 @@
 # analogue of GREMLIN's w[i,a,j,b]. Both modes are run on the same structure so
 # the subtraction is exact.
 #
-#   --distance 13.0   CA-CA cutoff. Generous: it must admit every benchmarked
-#                     pair, and on a 48-residue domain that means most pairs.
+#   --distance        CA-CA output cutoff: 21 A for FAMSA, 13 A for Pfam.
 #   --threshold 100   keep every prediction, not just the stabilising ones
 #                     (upstream's default of -0.5 would discard most cells).
 #
@@ -29,7 +28,7 @@ if [[ $# -gt 0 ]]; then
     domains=("$@")
 else
     # Every domain that has at least one benchmarked pair.
-    mapfile -t domains < <(
+    domain_list=$(
         apptainer exec --bind "$ROOT:$ROOT" "$EVOGUIDE_SIF" python -c '
 import json, sys
 pairs = json.load(open(sys.argv[1]))["pairs"]
@@ -37,6 +36,8 @@ for pdb in sorted({p["pdb"] for p in pairs}):
     print(pdb)
 ' "$PAIRS"
     )
+    [[ -n "$domain_list" ]] || { echo "no selected domains" >&2; exit 1; }
+    mapfile -t domains <<< "$domain_list"
 fi
 
 mkdir -p "$RAW"
@@ -62,8 +63,8 @@ for pdb in "${domains[@]}"; do
                 --batch_size "$THERMOMPNN_BATCH_SIZE" \
                 --threshold "$THERMOMPNN_THRESHOLD" \
                 --distance "$THERMOMPNN_DISTANCE" \
-                --out "$out"
-        [[ -f "$out.csv" ]] || { echo "ThermoMPNN wrote no $out.csv" >&2; exit 1; }
+                --out "$out.partial"
+        mv "$out.partial.csv" "$out.csv"
     done
 done
 

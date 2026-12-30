@@ -1,7 +1,6 @@
-# EvoGuide 1.0.0 -- the MSA arm of the benchmark (GREMLIN coevolution).
+# EvoGuide -- commit and archive digest supplied by containers/build.sh.
 #
-# CPU only: EvoGuide's GREMLIN is TensorFlow-CPU and the fit used here
-# (40,000 sequences x 48 columns, 100 full-batch iterations) takes minutes.
+# CPU only: EvoGuide's GREMLIN is TensorFlow-CPU.
 #
 # BUILD, from the repository root:
 #     containers/build.sh evoguide
@@ -17,14 +16,12 @@ From: python:3.10-slim-bookworm
     set -eu
     export PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 
+    digest="{{ sha256 }}"
     python -m pip install \
-        https://github.com/nebiolabs/EvoGuide/archive/refs/tags/v1.0.0.tar.gz
+        "https://codeload.github.com/nebiolabs/EvoGuide/tar.gz/{{ commit }}#sha256=$digest"
 
     installed="$(python -c 'import evoguide; print(evoguide.__version__)')"
-    test "$installed" = "1.0.0" || {
-        echo "expected EvoGuide 1.0.0, got $installed" >&2
-        exit 1
-    }
+    echo "org.opencontainers.image.revision {{ commit }}" >> "$APPTAINER_LABELS"
     echo "org.opencontainers.image.version $installed" >> "$APPTAINER_LABELS"
 
 %environment
@@ -54,7 +51,7 @@ From: python:3.10-slim-bookworm
     role sh3-coupling-benchmark-msa-arm
 
 %help
-    EvoGuide 1.0.0: GREMLIN coevolution analysis of a protein MSA.
+    EvoGuide: GREMLIN coevolution analysis of a protein MSA.
 
     This benchmark uses only `evoguide-coevo`, and only for the coupling tensor
     it writes to <outdir>/data/gremlin_couplings.npz.

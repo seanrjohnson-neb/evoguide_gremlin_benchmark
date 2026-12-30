@@ -1,8 +1,8 @@
-# How well does coevolution predict coupling at known SH3 contacts?
+# How well does coevolution predict coupling at measured SH3 residue pairs?
 
 A self-contained benchmark on one narrow, falsifiable question:
 
-> Given two residues that you already know are in contact, does evolutionary
+> Given two experimentally selected positions, does evolutionary
 > coupling predict **which amino-acid combinations** belong there — and does it
 > do so better than a structure-based ΔΔG model?
 
@@ -11,7 +11,7 @@ given. We ask whether, for example, glycine at one position is unusually
 favorable with phenylalanine at the other, beyond their individual effects.
 
 Three predictors of the same quantity are scored on **exactly the same cells**
-of 17 complete, experimentally measured 20×20 coupling matrices:
+of 52 complete, experimentally measured 20×20 coupling matrices:
 
 | arm | predictor | input |
 |---|---|---|
@@ -25,7 +25,51 @@ coupling directly. This tests folding stability rather than a fitness proxy.
 
 ---
 
-## The result
+## Expanded benchmark (FAMSA, default)
+
+The 52 matrices span 24 constructs but only **21 distinct aligned position
+pairs**. Each contributes 361 double substitutions (18,772 total). Stage 06
+reports matrix-, construct- and aligned-pair summaries. These are different
+weightings of dependent observations, not three independent tests.
+
+To distinguish alignment changes from changes in sampling, `strata.csv`
+reports the original 17 matrices rescored with FAMSA, the additional 35,
+and all 52. Compare the first subset with the historical Pfam run to assess
+the alignment change. The original result below is **not** a result for
+all 52 matrices.
+
+| Predictor | Mean ρ, original 17 | Mean ρ, additional 35 | Mean ρ, all 52 | Median ρ, all 52 | Positive ρ | Top-9 gain | Top-36 gain |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GREMLIN | 0.136 | 0.034 | 0.067 | 0.048 | 38/52 | 0.163 | 0.072 |
+| Rosetta/tmol | 0.079 | 0.068 | 0.072 | 0.066 | 48/52 | 0.053 | 0.049 |
+| ThermoMPNN-D | 0.049 | −0.007 | 0.011 | 0.017 | 30/52 | 0.003 | 0.004 |
+
+**The original GREMLIN advantage in mean rank correlation does not persist
+on the expanded set.** GREMLIN still leads on the same 17 matrices with
+FAMSA, but tmol leads on the additional 35. The mean GREMLIN-minus-tmol
+difference changes with weighting: −0.004 by matrix (paired Wilcoxon
+p = 0.709), −0.027 by construct (p = 0.241), and +0.018 by aligned pair
+(p = 0.412). These exploratory comparisons establish neither a clear
+overall winner nor equivalence.
+
+**GREMLIN has the largest observed top-9 gain.** Gains are mean experimental
+coupling in kcal/mol above the within-matrix average for the highest-ranked
+9 or 36 of 361 cells, averaged across matrices. They measure enrichment,
+not absolute folding stability. The cross-fitted GREMLIN + tmol combination
+has the highest mean ρ (0.086) but lower top-9 gain than GREMLIN alone
+(0.108 versus 0.163). This is an exploratory result within SH3, not an
+independent family-level validation.
+
+The two tmol seeds gave Pearson correlations of 0.997–0.999 across the
+four 2M0Y matrices. This checks repeatability on one construct, not accuracy.
+
+The public ThermoMPNN-D training metadata lists 20 of 24 constructs and
+the double-mutant training table contains 4,436 of 18,772 substitutions.
+This is not proof of exposure by a particular checkpoint. To repeat the
+overlap audit, use the optional commands below with `RESULTS_DIR` set to
+`$ROOT/results/famsa_full` after sourcing `env.sh`.
+
+## Historical result (Pfam only)
 
 Stage 06 reanalysis of the full cached predictions: 17 matrices × 361 double
 substitutions. Each ρ ranks the cells within one matrix after double-centering.
@@ -83,7 +127,7 @@ ThermoMPNN-D. The following comparisons refer to that legacy analysis.
   side-chain-placement protocol should look like.
 
 `scripts/compare_to_published.py` prints all three diffs against
-`reference/expected_published.csv` at the end of every full run.
+`reference/expected_published.csv` at the end of `./run.sh --pfam --full`.
 
 ---
 
@@ -95,8 +139,8 @@ ThermoMPNN-D. The following comparisons refer to that legacy analysis.
   Both GPU images pin `torch==2.11.0+cu128`; a CUDA 13 driver needs the cu13
   variants instead (see the comments in `containers/tmol.def`).
 - **Disk.** About 9 GB for the images as `.sif` (0.5 + 4.7 + 3.5), or ~18 GB
-  as sandbox directories (see below), plus 15 GB of build scratch and 100 MB
-  of data.
+  as sandbox directories (see below), plus 15 GB of build scratch. Allow
+  several GB for data, raw prediction tables and results.
   If `/tmp` is a small tmpfs, `containers/build.sh` already redirects the
   sandbox next to the images; override with `APPTAINER_TMPDIR`.
 - **Network**, once, for the images and ~40 MB of data from Zenodo.
@@ -126,27 +170,30 @@ A sandbox costs about twice the disk of the equivalent `.sif` — 18 GB against
 ```bash
 containers/build.sh      # ~30 min, mostly downloads; each image self-tests
 ./run.sh --quick         # one pair,  ~30 min   (default)
-./run.sh --full          # 17 pairs,  ~3 GPU-hours
+./run.sh --full          # FAMSA, 52 matrices
+./run.sh --pfam --full   # historical Pfam, 17 matrices
 ```
 
-Measured on a Quadro RTX 6000 (sm_75): `--full` took **2 h 50 min** wall
-clock, 6,752 scored structures at ~1.5 s each, with stage 05 accounting for
-almost all of it.
+The expanded run scores 20,658 tmol structures plus 1,578 for the seed-29
+replicate (all four 2M0Y pairs). At the historical Quadro RTX 6000 rate
+of ~1.5 s per structure, budget roughly nine hours for scoring alone.
 
-`--quick` runs the whole pipeline on a single domain (2M0Y, DOCK1_MOUSE, one
-pair, 400 structures). It exercises every stage end to end and is the right
-first thing to run; it does **not** reproduce the headline table, which needs
-`--full`.
+`--quick` evaluates only 2M0Y D31–T47 (400 structures per seed).
+Use `--no-replicate` to skip the second seed.
 
-Every stage is idempotent and skips work already done, so an interrupted run
-can just be started again. `./run.sh --stage 05` runs one stage.
+Restart with the same flags to reuse the fit, completed sweeps and tmol
+checkpoints. `./run.sh --full --stage 05` runs just the expanded tmol stage.
+Use a fresh `RESULTS_DIR` when changing inputs or settings.
 
-Results land in `results/`:
+FAMSA results land in `results/famsa_full/` or `results/famsa_quick/`.
+Pfam uses `results/` for full runs and `results/pfam_quick/` for quick runs:
 
 | file | what |
 |---|---|
 | `three_way_comparison.csv` | per-pair Spearman ρ for all three predictors |
-| `legacy_comparison.csv` | historical scoring only, for comparison to §3j |
+| `legacy_comparison.csv` | Pfam only: historical scoring for comparison to §3j |
+| `strata.csv` | full FAMSA only: subset summaries |
+| `enrichment.csv` | full runs: per-matrix top-tail gains and cross-fitted comparison |
 | `cells.npz` | every compared cell, for re-analysis without re-running |
 | `pairs.json` | the benchmarked pairs and their measured matrices |
 | `evoguide/` | the full EvoGuide dashboard bundle, including the coupling tensor |
@@ -197,14 +244,14 @@ machines; override it if that filesystem is also small.
 | stage | what it does | where it runs |
 |---|---|---|
 | `00_fetch_data.py` | download and checksum the Zenodo archives; extract only what is used | evoguide.sif |
-| `01_build_msa.py` | PF00018 → 48 global match columns, 40,000 sequences, plus construct→column maps | evoguide.sif |
+| `01_build_msa.py` | verify the alignment and map constructs to alignment columns | evoguide.sif |
 | `02_gremlin.sh` | `evoguide-coevo` → `gremlin_couplings.npz` | evoguide.sif |
-| `03_select_pairs.py` | pick the 17 complete, mappable 20×20 matrices | evoguide.sif |
+| `03_select_pairs.py` | select complete, position-annotated 20×20 matrices | evoguide.sif |
 | `04_thermompnn.sh` | ThermoMPNN-D `additive` and `epistatic` sweeps; their difference | thermompnn.sif |
 | `05_tmol_physics.py` | mutate → Cartesian-minimize → score; the four-energy cycle | tmol.sif |
 | `06_compare.py` | the head-to-head, plus the single-mutant controls | evoguide.sif |
 | `07_controls.py` | replicate noise, strain trim, trivial baselines | evoguide.sif |
-| `compare_to_published.py` | diff against `reference/expected_published.csv` | evoguide.sif |
+| `compare_to_published.py` | historical Pfam only: diff against `reference/expected_published.csv` | evoguide.sif |
 | `check_containers.sh` | GPU smoke test of all three images; not part of a run | all three |
 
 `scripts/common.py` holds what the stages share: the alphabets, the gauge
@@ -234,10 +281,16 @@ the tmol energy cycle. Stage 06 uses the two raw ThermoMPNN-D mode values
 even for old caches. To refresh existing results, rerun stages 06 then 07;
 rerun stage 04 to refresh the cached derived coupling field as well.
 
-**The reference sequence.** EvoGuide numbers positions from the first sequence
-in the alignment and drops every column where that sequence has a gap. Stage 01
-therefore guarantees the first sequence is gapless, which keeps all modelled
-columns and makes `--filter-on-ref` a no-op.
+**The reference sequence.** Use 1-based input MSA columns (`msa_pos`), not
+positions in the first sequence. With `--no-filter-on-ref`, the pinned CLI
+exports all 78 fitted FAMSA columns, including 24 gaps in 1YP5 (`ref_pos=0`,
+`ref_aa=-`). The 60% gap cutoff retains column 926, needed by two matrices
+that a 50% cutoff would exclude. This choice targets coverage, not accuracy.
+
+**Distance.** Three selected pairs exceed the historical 13 Å Cα cutoff;
+the most distant is 20.41 Å. FAMSA runs use 21 Å for both ThermoMPNN-D
+sweeps. This changes output coverage, not model weights. Stage 04 requires
+all 361 substitutions in both modes before proceeding.
 
 **Packer repeatability.** Stage 05 passes seed 11 to each baseline packing
 call and 29 to the 2M0Y replicate. Stage 07 compares the centered scores.
@@ -253,7 +306,7 @@ would be the first thing to fail if a position mapping were wrong.
 
 ## Data
 
-All inputs are pinned by URL and sha256 in `env.sh`.
+The default run starts from a frozen alignment and checksummed data archives.
 
 **Tsuboyama et al. 2023**, *Mega-scale experimental analysis of protein folding
 stability in biology and design*, Nature 620:434.
@@ -263,7 +316,17 @@ and single-mutant ΔΔG, `AlphaFold_model_PDBs.zip` for the structures. Their
 numbering matches the construct numbering residue for residue, which stage 05
 verifies rather than assumes.
 
-**Pfam PF00018 (SH3_1)**, full alignment, via the InterPro API. InterPro serves
+**FAMSA (default).** `reference/SH3_FAMSA_alignment.fasta.gz` is the supplied
+alignment (38,864 sequences, 1,450 columns), compressed with `gzip -nk9`.
+Stage 01 verifies the decompressed SHA-256 from `env.sh`. No sequences are
+removed; some distant rows may not be SH3 domains. The pipeline reproduces
+the benchmark from this snapshot, not the upstream sequence search or alignment.
+The ungapped rows must exactly match the experimental sequences in
+`reference/sh3_constructs_28.fasta`. Exclude circular permutations 1TUC and
+1TUD because they violate sequential mapping. Of the remaining 26 constructs,
+2L0A and 6IPY have no eligible complete, position-annotated matrices.
+
+**Historical Pfam PF00018 (SH3_1)**, full alignment, via the InterPro API. InterPro serves
 the current Pfam release only, so this URL is *not* a pin. The alignment the
 benchmark actually uses is vendored at `reference/sh3_40k.fasta.gz` (1.4 MB) —
 a benchmark whose MSA changes underneath it is not reproducible. Pass
@@ -279,12 +342,11 @@ PLCγ1, giving 17 pairs.
 
 | | version | source |
 |---|---|---|
-| EvoGuide | 1.0.0 | [nebiolabs/EvoGuide](https://github.com/nebiolabs/EvoGuide), GPL-3.0 |
+| EvoGuide | `07ef12869bce4fb70ecc22027a23801ed5305420` | [nebiolabs/EvoGuide](https://github.com/nebiolabs/EvoGuide), GPL-3.0 |
 | tmol | 1.1.0 | [RosettaCommons/tmol](https://github.com/RosettaCommons/tmol), BSD-3-Clause, arXiv:2611.21857 |
 | ThermoMPNN-D | commit `df9a75a` | [Kuhlman-Lab/ThermoMPNN-D](https://github.com/Kuhlman-Lab/ThermoMPNN-D), MIT, [doi:10.1002/pro.70003](https://doi.org/10.1002/pro.70003) |
 
-Two deviations from upstream, both deliberate and both recorded in the
-definition files:
+Build choices:
 
 - **ThermoMPNN-D** is pinned to a commit because upstream has published no tags
   or releases. Its `environment.yaml` pins `pytorch-cuda=11.7` and
@@ -293,17 +355,14 @@ definition files:
   current builds. Upstream's code is unmodified except for
   `examples/configs/local.yaml`, whose `thermompnn_dir` upstream hard-codes to
   a path on the authors' cluster and whose README instructs the user to edit.
-- **EvoGuide** is installed from its v1.0.0 release tarball. While
-  `nebiolabs/EvoGuide` remains private, `containers/build.sh` stages that
-  tarball on the host with `gh`, so no credential ever enters the image. When
-  the repository is opened up this collapses to a plain `pip install` from the
-  release URL — the line is already in `containers/evoguide.def`, commented.
+- **EvoGuide** is installed from a SHA-256-verified public commit archive.
+  The image name includes the commit to avoid reusing pre-fix builds.
 
 ---
 
-## Optional follow-up analyses
+## Optional follow-up analyses (historical Pfam)
 
-Start with the complete `--full` results. Run from the repository root:
+Start with the complete `--pfam --full` results. Run from the repository root:
 
 ```bash
 source ./env.sh
@@ -435,7 +494,7 @@ tmol BSD-3-Clause. The Tsuboyama et al. 2023 measurements and AlphaFold models
 are downloaded by `scripts/00_fetch_data.py` from Zenodo record 7992926 under
 CC-BY-4.0, and are not redistributed in this repository.
 
-`reference/sh3_40k.fasta.gz` is the one piece of data that is tracked. It is
+The historical alignment `reference/sh3_40k.fasta.gz` is
 derived from Pfam PF00018 (InterPro, CC0) and is kept because the GREMLIN fit
 has to see a byte-identical alignment for the published numbers to reproduce;
 `scripts/01_build_msa.py --rebuild-msa` regenerates it from the Pfam release.

@@ -12,9 +12,7 @@
 #   --min-sep 0        score every pair, including sequence neighbours
 #   --no-filter-on-ref all modelled columns, not just the reference's
 #
-# --no-filter-on-ref is a no-op here, because stage 01 guarantees the reference
-# sequence is gapless, but passing it explicitly documents the intent and keeps
-# the run honest if the alignment is ever rebuilt.
+# FAMSA has 24 modeled columns with gaps in the first sequence.
 #
 # GREMLIN as EvoGuide ships it is deterministic: the optimizer is full-batch,
 # V is initialised from pseudocounts and W from zeros, and the only call to a
@@ -25,6 +23,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source ./env.sh
 
 MSA="$DATA_DIR/msa/sh3_40k.fasta"
+gap=0.5
+if [[ "${SH3_ALIGNMENT:-pfam}" == famsa ]]; then
+    MSA="$DATA_DIR/msa/SH3_FAMSA_alignment.fasta"
+    gap=0.6
+fi
 OUT="$RESULTS_DIR/evoguide"
 NPZ="$OUT/data/gremlin_couplings.npz"
 
@@ -38,9 +41,11 @@ else
     echo "stage 02: fitting GREMLIN ($(grep -c '^>' "$MSA") sequences)"
     apptainer exec \
         --bind "$ROOT:$ROOT" \
+        --env OMP_NUM_THREADS=6,OPENBLAS_NUM_THREADS=6 \
         "$EVOGUIDE_SIF" \
         evoguide-coevo "$MSA" \
             --outdir "$OUT" \
+            --gap-cutoff "$gap" \
             --eff-cutoff "$GREMLIN_EFF_CUTOFF" \
             --opt-iter "$GREMLIN_OPT_ITER" \
             --min-sep "$GREMLIN_MIN_SEP" \
@@ -51,6 +56,7 @@ fi
 
 # Report what came out, and fail loudly on a shape nothing downstream expects.
 apptainer exec --bind "$ROOT:$ROOT" "$EVOGUIDE_SIF" python - "$NPZ" <<'PY'
+import os
 import sys
 import numpy as np
 
@@ -63,12 +69,16 @@ L = scores.shape[0]
 assert scores.shape == (L, 20, L, 20), scores.shape
 assert len(msa_pos) == L, (len(msa_pos), L)
 assert alphabet == "ARNDCQEGHILKMFPSTWYV", alphabet
+if os.environ.get("SH3_ALIGNMENT") == "famsa":
+    gaps = z["ref_pos"] == 0
+    if L != 78 or gaps.sum() != 24 or not np.all(z["ref_aa"][gaps] == "-"):
+        raise SystemExit("Expected 78 columns including 24 reference gaps; check image and cached fit")
 
 print(f"  coupling tensor {scores.shape}, alphabet {alphabet}")
 print(f"  modelled MSA columns (1-based): {msa_pos.min()}..{msa_pos.max()}, "
       f"{L} of {msa_pos.max()}")
 dropped = sorted(set(range(1, int(msa_pos.max()) + 1)) - set(int(x) for x in msa_pos))
-if dropped:
+if dropped and len(dropped) <= 20:
     print(f"  columns dropped by --gap-cutoff: {dropped}")
 print(f"  z-score normalisation: mean {float(z['mean']):+.5f}, sd {float(z['std']):.5f}")
 print("  (the tensor is z-scored; that is a single global affine map, so the "
