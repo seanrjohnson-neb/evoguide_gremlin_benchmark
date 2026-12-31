@@ -2,6 +2,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.stats import spearmanr
 
 INK = "#162F49"
 BLUE = "#25689A"
@@ -17,15 +18,19 @@ plt.rcParams.update({
 
 def save(fig, folder, name):
     fig.savefig(folder / f"{name}.pdf", metadata={"CreationDate": None})
-    fig.savefig(folder / f"{name}.svg", metadata={"Date": None})
+    svg = folder / f"{name}.svg"
+    fig.savefig(svg, metadata={"Date": None})
+    svg.write_text("\n".join(line.rstrip() for line in svg.read_text().splitlines()) + "\n")
     plt.close(fig)
 
 
-def aggregate_figure(folder, rows, grouped, rho, grouped_rho):
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 3.25), sharey=True, layout="constrained")
+def aggregate_figure(folder, rows, curves, rho):
+    fig, grid = plt.subplots(2, 2, figsize=(7.1, 6.2), layout="constrained")
+    axes = grid[0]
+    gain_rho = spearmanr([r["zscore"] for r in rows], [r["max_gain"] for r in rows]).statistic
     for ax, data, key, title, stat in [
-        (axes[0], rows, "rms_kcal_mol", "A   52 measured matrices", rho),
-        (axes[1], grouped, "aligned_mean_rms", "B   21 aligned pairs", grouped_rho),
+        (axes[0], rows, "rms_kcal_mol", f"A   {len(rows)} measured matrices", rho),
+        (axes[1], rows, "max_gain", "B   Stabilization opportunity", gain_rho),
     ]:
         ax.set_title(title, loc="left", pad=9)
         ax.set_xlabel("GREMLIN position-pair z-score")
@@ -34,13 +39,35 @@ def aggregate_figure(folder, rows, grouped, rho, grouped_rho):
         ax.scatter([r["zscore"] for r in data], [r[key] for r in data], s=32,
                    color=BLUE if ax == axes[0] else TEAL, alpha=.8, edgecolor="white", lw=.5)
         ax.text(.05, .92, f"Spearman ρ = {stat:.3f}", transform=ax.transAxes)
-        ax.set(xlim=(-1.1, 2.8), ylim=(.1, .62))
+        ax.set_xlim(-1.1, 2.8)
+        ax.margins(y=.17)
+    axes[0].set_ylim(.1, .62)
+    axes[1].set_ylabel("Best double minus WT (kcal/mol)")
     axes[0].set_ylabel("RMS coupling (kcal/mol)")
     case = next(r for r in rows if r["pdb"] == "1YP5" and r["pair"] == "S37-T52")
     xy = case["zscore"], case["rms_kcal_mol"]
     axes[0].scatter(*xy, s=50, marker="D", color=ORANGE)
     axes[0].annotate("1YP5 S37–T52", xy, xytext=(-1, .482), color=ORANGE,
                      arrowprops={"arrowstyle": "-", "color": ORANGE, "shrinkB": 6})
+    styles = {"joint": ("Joint count", BLUE, "-"), "independent": ("Independent", TEAL, "--"),
+              "signed": ("Signed z", ORANGE, "-"), "absolute": ("Absolute z", "#80549B", "-."),
+              "random": ("Random", INK, ":")}
+    for ax, view, letter, baseline in zip(grid[1], ("SingleSite", "Pairs"), "CD", ("single", "WT")):
+        ax.set_title(f"{letter}   {view}", loc="left")
+        for (panel, method), values in curves.items():
+            if panel == view:
+                label, color, style = styles[method]
+                ax.plot(np.arange(1, len(values) + 1), values, style, color=color, label=label)
+        ax.set_xlabel("Variants screened")
+        ax.set_ylabel(f"Mean best gain vs {baseline} (kcal/mol)")
+        if view == "Pairs":
+            ax.set_xscale("log")
+            ticks = [1, 3, 10, 30, 100, 361]
+        else:
+            ticks = [1, 5, 10, 15, 19]
+        ax.set_xticks(ticks, labels=ticks)
+        ax.legend(frameon=False, fontsize=7, loc="upper center",
+                  bbox_to_anchor=(.5, -.25), ncol=3, columnspacing=1)
     save(fig, folder, "figure_1_sh3")
 
 

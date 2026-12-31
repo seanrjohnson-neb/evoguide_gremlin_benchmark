@@ -14,14 +14,14 @@ The [repository README](../README.md) describes how to rebuild the files.
 
 ## Table S2 — experimental measurements
 
-[table_s2_measurements.csv](table_s2_measurements.csv) · 20,800 rows · 400 per block
+[table_s2_measurements.csv](table_s2_measurements.csv) · 25,600 rows · 400 per block
 
 Source: Tsuboyama et al. (2023), [Zenodo 7992926](https://doi.org/10.5281/zenodo.7992926)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), `Data_tables_for_figs.zip`,
 `Data_tables_for_figs/dG_for_double_mutants_Fig4.csv`. The [extractor](../scripts/extract.py)
-selects complete, position-annotated `dmutv5` blocks for the
+selects complete `dmutv5` and `hnet` blocks for the
 [SH3 constructs](../reference/sh3_constructs_28.fasta), excluding the circular
-permutations 1TUC and 1TUD. Of the remaining 26 constructs, 24 have eligible
+permutations 1TUC and 1TUD. All remaining 26 constructs have eligible
 blocks. Each block contains one reference state, 38 single substitutions and
 361 double substitutions. Rows are sorted by block ID and then amino-acid letters.
 
@@ -29,10 +29,10 @@ blocks. Each block contains one reference state, 38 single substitutions and
 |---|---|
 | `block` | Original Fig. 4 `dboule_mut_name` value (spelling in source). Example: `1YP5.pdb_dmutv5_37S:52T`. |
 | `pdb` | Construct identifier before `.pdb` in `block`, e.g. `1YP5`. |
-| `pos_i` | Number in the first position token after `dmutv5_`, e.g. `37`. Counts residues in the experimental construct, not alignment columns or coordinate-file residue IDs. |
-| `wt_i` | Reference amino acid following `pos_i`, e.g. `S`. |
-| `pos_j` | Number in the second position token, after the colon, e.g. `52`. |
-| `wt_j` | Reference amino acid following `pos_j`, e.g. `T`. |
+| `pos_i` | First construct position, e.g. `37` in `dmutv5_37S:52T`. For `hnet` use the first Dataset 1 substitution below. Not alignment or coordinate-file numbering. |
+| `wt_i` | Reference amino acid at `pos_i`, e.g. `S`. |
+| `pos_j` | Second construct position, e.g. `52`. For `hnet` use the second Dataset 1 substitution. |
+| `wt_j` | Reference amino acid at `pos_j`, e.g. `T`. |
 | `aa_i` | Amino acid present at `pos_i` in this cell, decoded from Fig. 4 `aa1`. It can equal `wt_i`. |
 | `aa_j` | Amino acid present at `pos_j` in this cell, decoded from Fig. 4 `aa2`. It can equal `wt_j`. |
 | `dG` | Original Fig. 4 `dG`: experimental stability estimate for this state. Larger values indicate greater stability. Not a difference from wild type. |
@@ -43,15 +43,42 @@ The source `aa1` and `aa2` integers are **zero-based** indices into
 against the `ddg_` column suffixes in `dG_site_feature_Fig3.csv`. This is
 not the alphabet order of the GREMLIN tensor.
 
+### Recovering the 12 `hnet` position pairs
+
+The other source is `Processed_K50_dG_datasets.zip` from the same Zenodo
+record, member `Processed_K50_dG_datasets/Tsuboyama2023_Dataset1_20230416.csv`.
+Dataset 1 covers all twelve blocks, including 2L0A, which was absent from
+the combined Dataset 2/3 file. For example, the `name` field
+`2L0A.pdb_hnet0_2x_D9Q|K21E` gives block `2L0A.pdb_hnet0`, reference
+residues D9 and K21 and the ordered Q/E cell. The first substitution
+defines the row and the second defines the column.
+
+The extractor requires consistent positions, unique cells and exact reference
+residue matches. It checks all 400 cells per recovered block against Fig. 4:
+Dataset 1 `deltaG` clipped to [−1, 5] agrees with `dG` within 10⁻⁷ kcal/mol.
+The bounds apply only to the cross-check. S2 retains the published Fig. 4
+values, including `thermo_dynamics`. No EvoGuide scores enter this mapping.
+
+| Construct | Recovered blocks and ordered positions |
+|---|---|
+| 1GL5 | `hnet1` Q24–K42; `hnet2` E25–K57 |
+| 1Y0M | `hnet0` K31–E56 |
+| 2BTT | `hnet0` S14–E19 |
+| 2KGT | `hnet0` S13–S20 |
+| 2L0A | `hnet0` D9–K21; `hnet1` D30–S32; `hnet2` R2–D31 |
+| 2ROT | `hnet0` Y15–E22; `hnet1` D14–K26 |
+| 4HCK | `hnet0` R39–E46 |
+| 6IPY | `hnet0` E24–S41 |
+
 ## Table S1 — experimental matrices and position-pair scores
 
-[table_s1_pairs.csv](table_s1_pairs.csv) · 52 rows · one per experimental block
+[table_s1_pairs.csv](table_s1_pairs.csv) · 64 rows · one per experimental block
 
 The [report](../scripts/report.py) matches each construct by FASTA identifier
 in `data/alignment.fasta` and checks that removing gaps reproduces the full
 reference sequence. For a construct position `p`, it takes the column of the
 `p`-th non-gap character in **that construct's row**. The coordinates refer
-to the original 1,450-column alignment, not to the 78-column fitted tensor.
+to the original 1,450-column alignment, not to the 79-column fitted tensor.
 
 | Column | Source or calculation |
 |---|---|
@@ -60,11 +87,18 @@ to the original 1,450-column alignment, not to the 78-column fitted tensor.
 | `pair` | Construct label formed as `wt_i` + `pos_i` + `-` + `wt_j` + `pos_j`, e.g. `S37-T52`. |
 | `msa_i` | Alignment column corresponding to S2 `pos_i` by the mapping above. |
 | `msa_j` | Alignment column corresponding to S2 `pos_j` by the same mapping. |
-| `rank` | One-based data-row number in `data/coevolution_contacts.csv`, highest score first, **before** restricting to experimental pairs. The 78 modeled columns give 78 × 77 / 2 = 3,003 pairs. Ties retain alignment-pair order. |
+| `rank` | One-based data-row number in `data/coevolution_contacts.csv`, highest score first, **before** restricting to experimental pairs. The 79 modeled columns give 79 × 78 / 2 = 3,081 pairs. Ties retain alignment-pair order. |
 | `zscore` | `zscore` from the same contacts row, matched by `msa_i` and `msa_j`. EvoGuide's position-pair calculation is given below. |
 | `rms_kcal_mol` | Root mean square of all 400 S2 `thermo_dynamics` values in the block: `sqrt(sum(value²) / 400)`. Includes reference and single substitutions. No mean subtraction, recentering or sign filtering. |
 | `aligned_pair_n` | Number of S1 rows sharing the same `(msa_i, msa_j)`, including this row. |
 | `aligned_mean_rms` | Arithmetic mean of `rms_kcal_mol` over those rows, with equal weight per matrix. Repeated on each row of the group. Units: kcal/mol. |
+| `wt_dG` | S2 `dG` for the reference combination. |
+| `max_double_dG` | Largest S2 `dG` among the 361 states changing both identities. |
+| `max_gain` | `max_double_dG` minus `wt_dG`, including negative results. |
+| `stabilizing_fraction` | Fraction of those 361 states with `dG` strictly above `wt_dG`. |
+| `max_coupling` | Largest signed S2 `thermo_dynamics` among those 361 states. |
+| `default_pair` | Most frequent ordered combination among all 399 non-reference states, including singles, using the construct's own reference. Two letters in i,j order; semicolons separate ties. |
+| `default_gain` | Mean S2 `dG` of `default_pair` minus `wt_dG`. |
 
 **How EvoGuide calculates the position-pair z-score.** For each pair of
 modeled columns, let `W[i,a,j,b]` be the fitted GREMLIN coupling for amino
@@ -76,7 +110,7 @@ uses these steps in `coevo_analysis.py`:
 2. Apply average-product correction:
    `C[i,j] = F[i,j] − rowSum(F,i) × colSum(F,j) / sum(F)`.
    The denominator sums the full position-by-position matrix.
-3. Take the upper triangle excluding the diagonal. Shift the 3,003 values
+3. Take the upper triangle excluding the diagonal. Shift the 3,081 values
    by subtracting their minimum and adding 1. Apply SciPy's Box–Cox
    transformation with its exponent fitted by maximum likelihood.
 4. Subtract the transformed mean and divide by the transformed population
@@ -87,9 +121,65 @@ combination. A negative value means below the transformed mean, not a
 destabilizing interaction.
 
 **Worked example.** 1YP5 S37–T52 and 1TG0 Y39–K57 both map to columns
-806 and 1302. Both receive rank 9 and score 2.430652. Their experimental
+806 and 1302. Both receive rank 9 and score 2.438946. Their experimental
 RMS values are 0.492069 and 0.471692 kcal/mol, so both rows have
 `aligned_pair_n = 2` and `aligned_mean_rms ≈ 0.481880` kcal/mol.
+
+## Table S3 — SingleSite scenarios
+
+[table_s3_single_site.csv](table_s3_single_site.csv) · 2,432 rows, 38 per block
+
+| Column | Definition |
+|---|---|
+| `block` | S1/S2 experimental identifier. |
+| `fixed_site`, `fixed_aa` | S2 site `i` or `j` and the non-reference amino acid held fixed. |
+| `start_dG` | S2 `dG` with the other site at its reference identity. |
+| `best_dG` | Maximum S2 `dG` over the 19 non-reference partners at the other site. |
+| `visible_n` | Number of those 19 with absolute S4 `z` at least 3. |
+| `absolute_partner`, `signed_partner` | Amino acids maximizing absolute or signed S4 `z`, respectively, without thresholding. Semicolons separate ties. |
+| `absolute_gain`, `signed_gain` | Mean `dG` of the corresponding top partners minus `start_dG`. |
+| `absolute_rank`, `signed_rank` | Mean experimental rank of those partners within the 19, descending by `dG`, ties assigned average rank. Percentile = (19 − rank)/18. |
+
+## Table S4 — double mutants
+
+[table_s4_double_mutants.csv](table_s4_double_mutants.csv) · 23,104 rows, 361 per block
+
+| Column | Definition |
+|---|---|
+| `block`, `aa_i`, `aa_j`, `dG` | S2 fields restricted to substitutions at both sites. |
+| `gain` | `dG` minus S1 `wt_dG`. |
+| `count` | Number of alignment rows containing this exact pair at S1 `msa_i`, `msa_j`. |
+| `marginal_product` | Product of the two individual residue counts across all 38,864 rows. Dividing by depth squared gives the independent frequency and leaves ranks unchanged. |
+| `z` | Signed SingleSite coupling in the upper triangle at these columns and amino acids, rounded to thousandths as in Figure 2B. |
+| `experimental_rank`, `joint_rank`, `independent_rank`, `signed_rank` | Descending ranks of `dG`, `count`, `marginal_product` and `z`, respectively, among the 361. Best is 1; ties use midranks. |
+
+## Screening methods
+
+[screening.py](../scripts/screening.py) uses raw counts (no sequence
+weights), including zero-count candidates. Scores are sorted descending.
+SingleSite restricts S4 to the fixed substitution, reranks the remaining
+partners and additionally tests absolute `z`. Both views use each construct's
+own reference, not necessarily the dashboard's 1YP5 reference. These are
+reconstructed rankings, not lists exported by the default views.
+
+For each budget `k`, take the best measured `dG` among the first `k`
+variants minus the starting `dG`. Do not include the starting sequence as
+a free pick. Average the 38 SingleSite scenarios within each block, then
+average blocks equally. A hit beats WT strictly; reaching WT includes ties.
+Recovering an optimum means including **any** state tied for maximum `dG`,
+even if below WT. Published bounds are retained (3,084 S4 states at −1
+and 16 at 5 kcal/mol); differences near these limits may be unresolved.
+
+Within a score tie of size `n`, consider every subset of `k` remaining
+picks equally likely. In ascending stability order the probability that
+ordinal `j` is the highest selected is `choose(j−1,k−1)/choose(n,k)`.
+Compare that state with the best already selected before the tie. This
+also gives the random baseline by treating the entire list as tied.
+Expected hit fractions use the proportional share of hits within the tie.
+For positive S1 `max_gain`, expected picks to 90% of that gain equal
+one plus the sum over budgets 1–360 of the probability of still falling short.
+The report prints selected budgets and repeats key comparisons after
+dropping each construct or aligned pair separately.
 
 ## 1YP5 — four experimental states
 
@@ -112,13 +202,17 @@ The order is S/T, W/T, S/S, W/S. A slash separates positions 37 and 52;
 
 | Panel | Horizontal axis | Vertical axis | One point represents |
 |---|---|---|---|
-| A | S1 `zscore` | S1 `rms_kcal_mol` (kcal/mol) | One of 52 experimental matrices. The orange diamond marks 1YP5 S37–T52, not an extra observation. |
-| B | S1 `zscore` | S1 `aligned_mean_rms` (kcal/mol) | One of 21 distinct `(msa_i, msa_j)` groups. Use only one row per group, regardless of `aligned_pair_n`. |
+| A | S1 `zscore` | S1 `rms_kcal_mol` (kcal/mol) | One of 64 experimental matrices. The orange diamond marks 1YP5 S37–T52, not an extra observation. |
+| B | S1 `zscore` | S1 `max_gain` (kcal/mol) | One experimental matrix. |
+| C | Partners screened, 1–19 | Mean best `dG` minus S3 `start_dG` (kcal/mol) | One budget and ranking rule across all scenarios. |
+| D | Doubles screened, 1–361 (log scale) | Mean best `dG` minus S1 `wt_dG` (kcal/mol) | One budget and ranking rule across all blocks. |
 
-Each annotation is SciPy's Spearman correlation between the plotted x and y
+Each annotation in A–B is SciPy's Spearman correlation between the plotted x and y
 values, using average ranks for ties. It uses **`zscore`, not `rank`**:
-lower numerical ranks indicate higher scores. Panel A gives ρ = 0.488;
-panel B gives ρ = 0.508. The leave-one-pair-out range in the main README
+lower numerical ranks indicate higher scores. Panel A gives ρ = 0.286;
+panel B gives ρ = 0.136. Separately, correlating `aligned_mean_rms` with
+`zscore` once per distinct aligned pair gives ρ = 0.335 (29 groups).
+The leave-one-pair-out range in the main README
 repeats panel A after removing all rows of one aligned pair at a time.
 
 ## Figure 2 — reading the 1YP5 dashboards
@@ -149,7 +243,7 @@ upper-triangle lookup and rounding to thousandths. It fixes residue 52 to
 S, excludes position 52 itself and reference-gap positions, keeps
 `|score| ≥ 3`, and sorts by decreasing absolute score. Reference amino acids
 are allowed (“Mutations only” off). The first three signed values are
-W37 **+12.849**, S37 **+9.698**, A37 **−8.902**.
+W37 **+12.920**, S37 **+9.748**, A37 **−8.905**.
 
 ### C. Expected alignment count
 

@@ -1,4 +1,4 @@
-"""Link the dashboard exports to the 52 measured SH3 matrices."""
+"""Link the dashboard exports to the 64 measured SH3 matrices."""
 
 import csv
 import hashlib
@@ -12,6 +12,7 @@ from scipy.stats import spearmanr
 
 from extract import ALPHABET, S2, constructs, fasta
 from figures import aggregate_figure, case_figure
+from screening import evaluate
 
 DASHBOARD = Path("results/dashboard")
 DATA = DASHBOARD / "data"
@@ -58,14 +59,14 @@ def alignment():
 
 def aggregate(refs, columns):
     if hashlib.sha256(S2.read_bytes()).hexdigest() != (
-        "a67ad02ff774839a87f7892a53f0e507fde76e04d61ea1cfdf20828fd8dd8ddd"
+        "9ef4905f23ce9b698e423de728e684c1e96ddc1c59f6c9653450d6d278f1384b"
     ):
         raise ValueError("unexpected Table S2; regenerate with scripts/extract.py")
     contacts = read_csv(DATA / "coevolution_contacts.csv")
     scores = {(int(r["msa_i"]), int(r["msa_j"])): (rank, float(r["zscore"]))
               for rank, r in enumerate(contacts, 1)}
-    if len(scores) != 3003 or len(contacts) != len(scores):
-        raise ValueError("expected all 3,003 unique position pairs")
+    if len(scores) != 3081 or len(contacts) != len(scores):
+        raise ValueError("expected all 3,081 unique position pairs")
     blocks = defaultdict(list)
     for row in read_csv(S2):
         blocks[row["block"]].append(row)
@@ -89,8 +90,8 @@ def aggregate(refs, columns):
     groups = defaultdict(list)
     for r in rows:
         groups[r["msa_i"], r["msa_j"]].append(r)
-    if (len(rows), len({r["pdb"] for r in rows}), len(groups)) != (52, 24, 21):
-        raise ValueError("expected 52 matrices, 24 constructs and 21 aligned pairs")
+    if (len(rows), len({r["pdb"] for r in rows}), len(groups)) != (64, 26, 29):
+        raise ValueError("expected 64 matrices, 26 constructs and 29 aligned pairs")
     for group in groups.values():
         mean = np.mean([p["rms_kcal_mol"] for p in group])
         for r in group:
@@ -100,15 +101,16 @@ def aggregate(refs, columns):
     rho = spearmanr([r["zscore"] for r in rows], [r["rms_kcal_mol"] for r in rows]).statistic
     grouped_rho = spearmanr([r["zscore"] for r in grouped],
                             [r["aligned_mean_rms"] for r in grouped]).statistic
-    print(f"Spearman rho: 52 matrices {rho:.6f}; 21 aligned-pair means {grouped_rho:.6f}")
+    print(f"Spearman rho: 64 matrices {rho:.6f}; 29 aligned-pair means {grouped_rho:.6f}")
     omitted = []
     for key in groups:
         keep = [r for r in rows if (r["msa_i"], r["msa_j"]) != key]
         omitted.append(spearmanr([r["zscore"] for r in keep],
                                  [r["rms_kcal_mol"] for r in keep]).statistic)
     print(f"Leave one aligned pair out: {min(omitted):.3f} to {max(omitted):.3f}")
+    curves = evaluate(rows, blocks, DATA, write_csv)
     write_csv("table_s1_pairs.csv", rows)
-    aggregate_figure(PAPER, rows, grouped, rho, grouped_rho)
+    aggregate_figure(PAPER, rows, curves, rho)
     reference = [r for r in rows if r["pdb"] == "1YP5"]
     if len(reference) != 6 or reference[0]["pair"] != "S37-T52":
         raise ValueError("unexpected highest-ranked measured 1YP5 pair")
@@ -120,7 +122,7 @@ def single_site():
     with np.load(DATA / "gremlin_couplings.npz") as z:
         pos = z["ref_pos"]
         alphabet = str(z["alphabet"])
-        if len(pos) != 78 or (pos == 0).sum() != 24:
+        if len(pos) != 79 or (pos == 0).sum() != 24 or 1036 not in z["msa_pos"]:
             raise ValueError("unexpected reference coverage")
         i, = np.flatnonzero(pos == 52)
         scores = np.rint(z["scores"] * 1000)

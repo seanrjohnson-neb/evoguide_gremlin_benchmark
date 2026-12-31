@@ -24,7 +24,7 @@ if [[ $# == 0 ]]; then
     gzip -dc reference/SH3_FAMSA_alignment.fasta.gz > results/SH3_FAMSA_alignment.fasta
     echo 'cf60139d1496ee25ce8c14c5132b29f6811cbe31dfe50f76de0ed8834099c761  results/SH3_FAMSA_alignment.fasta' | sha256sum -c -
     "${exec_in_image[@]}" evoguide-coevo results/SH3_FAMSA_alignment.fasta \
-        --outdir results/dashboard --gap-cutoff 0.6 --eff-cutoff 0.8 \
+        --outdir results/dashboard --gap-cutoff 0.65 --eff-cutoff 0.8 \
         --opt-iter 100 --min-sep 0 --no-filter-on-ref --generate-pairwise --couplings full
 fi
 "${exec_in_image[@]}" python scripts/report.py
