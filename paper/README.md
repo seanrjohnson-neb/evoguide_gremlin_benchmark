@@ -95,6 +95,9 @@ to the original 1,450-column alignment, not to the 79-column fitted tensor.
 | `wt_dG` | S2 `dG` for the reference combination. |
 | `max_double_dG` | Largest S2 `dG` among the 361 states changing both identities. |
 | `max_gain` | `max_double_dG` minus `wt_dG`, including negative results. |
+| `severe_loss_fraction` | Number of true double mutants with `dG − wt_dG < −1` kcal/mol divided by 361. A loss of exactly 1 does not count. |
+| `mean_abs_change` | Mean of `abs(dG − wt_dG)` over the 361 true double mutants (kcal/mol), retaining the published stability bounds. |
+| `aligned_mean_max_gain`, `aligned_mean_severe_loss_fraction`, `aligned_mean_abs_change` | Arithmetic means of `max_gain`, `severe_loss_fraction` and `mean_abs_change`, respectively, across matrices sharing `(msa_i, msa_j)`. Repeated on each row like `aligned_mean_rms`. |
 | `stabilizing_fraction` | Fraction of those 361 states with `dG` strictly above `wt_dG`. |
 | `max_coupling` | Largest signed S2 `thermo_dynamics` among those 361 states. |
 | `default_pair` | Most frequent ordered combination among all 399 non-reference states, including singles, using the construct's own reference. Two letters in i,j order; semicolons separate ties. |
@@ -202,18 +205,20 @@ The order is S/T, W/T, S/S, W/S. A slash separates positions 37 and 52;
 
 | Panel | Horizontal axis | Vertical axis | One point represents |
 |---|---|---|---|
-| A | S1 `zscore` | S1 `rms_kcal_mol` (kcal/mol) | One of 64 experimental matrices. The orange diamond marks 1YP5 S37–T52, not an extra observation. |
-| B | S1 `zscore` | S1 `max_gain` (kcal/mol) | One experimental matrix. |
-| C | Partners screened, 1–19 | Mean best `dG` minus S3 `start_dG` (kcal/mol) | One budget and ranking rule across all scenarios. |
-| D | Doubles screened, 1–361 (log scale) | Mean best `dG` minus S1 `wt_dG` (kcal/mol) | One budget and ranking rule across all blocks. |
+| A | S1 `zscore` | RMS coupling (kcal/mol) | S1 `rms_kcal_mol` or its aligned mean. The orange diamond marks the 806/1302 mean, not an extra observation. |
+| B | S1 `zscore` | Best double minus WT (kcal/mol) | S1 `max_gain` or its aligned mean. |
+| C | S1 `zscore` | Fraction losing more than 1 kcal/mol vs WT | S1 `severe_loss_fraction` or its aligned mean. |
+| D | S1 `zscore` | Mean absolute change vs WT (kcal/mol) | S1 `mean_abs_change` or its aligned mean. |
+| E | Partners screened, 1–19 | Mean best `dG` minus S3 `start_dG` (kcal/mol) | One budget and ranking rule across all scenarios. |
+| F | Doubles screened, 1–361 (log scale) | Mean best `dG` minus S1 `wt_dG` (kcal/mol) | One budget and ranking rule across all blocks. |
 
-Each annotation in A–B is SciPy's Spearman correlation between the plotted x and y
-values, using average ranks for ties. It uses **`zscore`, not `rank`**:
-lower numerical ranks indicate higher scores. Panel A gives ρ = 0.286;
-panel B gives ρ = 0.136. Separately, correlating `aligned_mean_rms` with
-`zscore` once per distinct aligned pair gives ρ = 0.335 (29 groups).
-The leave-one-pair-out range in the main README
-repeats panel A after removing all rows of one aligned pair at a time.
+In A–D, dark points are the 29 aligned means; pale points are the 64
+underlying matrices. Singleton means cover their individual points.
+Each panel reports two Spearman correlations: one for the 29 aligned-pair
+means and one for all 64 individual matrices. Both use **`zscore`, not
+`rank`**, with average ranks for ties. The leave-one-pair-out
+range for coupling repeats that matrix-level calculation after removing all
+rows of one aligned pair at a time. E–F still weight each matrix equally.
 
 ## Figure 2 — reading the 1YP5 dashboards
 

@@ -88,6 +88,8 @@ def evaluate(rows, blocks, data, write_csv):
         highest = max(joint[ord(a) * 256 + ord(b)] for a, b in alternatives)
         default = [(a, b) for a, b in alternatives if joint[ord(a) * 256 + ord(b)] == highest]
         r.update(wt_dG=wt, max_double_dG=g.max(), max_gain=g.max() - wt,
+                 severe_loss_fraction=np.mean(g - wt < -1),
+                 mean_abs_change=np.mean(np.abs(g - wt)),
                  stabilizing_fraction=np.mean(g > wt),
                  max_coupling=max(float(c["thermo_dynamics"]) for c in cells
                                   if c["aa_i"] != x and c["aa_j"] != y),

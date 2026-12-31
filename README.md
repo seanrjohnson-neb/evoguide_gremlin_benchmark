@@ -7,14 +7,14 @@
 
 ## Do strongly coevolving positions show stronger experimental coupling?
 
-Across 64 experimentally measured position pairs in 26 SH3 constructs, higher
-EvoGuide position-pair scores were associated with larger thermodynamic
-couplings (Spearman ρ = **0.286**). The 64 measurements map to only 29 distinct
-pairs of alignment columns. Averaging the experimental magnitudes within each
-aligned pair gave a similar association (ρ = **0.335**). Omitting one aligned
+Across 29 distinct pairs of alignment columns, higher EvoGuide position-pair
+scores were associated with larger mean experimental coupling magnitudes
+(Spearman ρ = **0.335**). We averaged the 64 matrices from 26 SH3 constructs
+within aligned pairs so each EvoGuide prediction counts once. Giving each
+matrix equal weight instead gave ρ = **0.286**. Omitting one aligned
 pair at a time gave matrix-level correlations of 0.162–0.376.
 
-The association is sensitive to which experiments are included. With the
+The matrix-level association is sensitive to which experiments are included. With the
 same fit, ρ was 0.488 for the 52 `dmutv5` blocks and 0.189 for the 12 `hnet`
 blocks. We report all 64 together as the primary result.
 
@@ -40,20 +40,32 @@ hydrogen bonds versus other contacts.
 
 ## Do the rankings help prioritize variants?
 
-![Coupling magnitude, stabilization opportunity and retrospective screening curves](paper/figure_1_sh3.svg)
+![Coupling, stabilization opportunity, destabilization risk, mutational sensitivity and screening curves](paper/figure_1_sh3.svg)
 
-**Figure 1.** Each point in A and B is one matrix. The diamond in A marks
-the worked example. C and D show the mean stability change of the best
-variant screened at each budget, relative to the starting single mutant
-(C) or wild type (D). D uses a logarithmic horizontal axis.
+**Figure 1.** A–D show 64 individual matrices (pale points) and 29 aligned-pair
+means (dark points). The orange diamond in A marks the mean for columns 806
+and 1302, shared by 1YP5 and 1TG0. E and F show the mean stability change
+of the best variant screened at each budget relative to the starting single
+mutant (E) or wild type (F). F uses a logarithmic horizontal axis.
 
-**Coevolution (A–B).** Strong interactions of either sign need not imply
-room for improvement. The position score correlated more with the largest
-signed coupling among double mutants (ρ = 0.333) than with their maximum
-ΔG (0.138), maximum gain over wild type (0.136), or fraction beating wild
-type (0.187). Only 40 of 64 matrices contained a stabilizing double mutant.
+**Coevolution (A–D).** Spearman correlations with the position-pair z-score:
 
-**SingleSite (C).** Fix each of 19 substitutions at either site and rank
+| Experimental outcome | 29 aligned-pair means (ρ) | 64 matrices (ρ) |
+|---|---:|---:|
+| A. Coupling magnitude: RMS across all 400 states | 0.335 | 0.286 |
+| B. Stabilization opportunity: best double minus WT | 0.005 | 0.136 |
+| C. Destabilization risk: fraction losing more than 1 kcal/mol vs WT | 0.073 | −0.141 |
+| D. Mutational sensitivity: mean absolute change from WT | 0.054 | −0.302 |
+
+For B–D we first summarize the 361 true double mutants in each matrix.
+Only 40 of 64 matrices contained a stabilizing double mutant. Across
+aligned pairs, the score showed little monotonic association with either
+stabilization opportunity or destabilization risk. The sign changes in C
+and D show how strongly the result depends on weighting repeated positions.
+The 1 kcal/mol threshold is descriptive; the assay floor can understate
+the magnitude of large losses in D.
+
+**SingleSite (E).** Fix each of 19 substitutions at either site and rank
 the 19 substitutions at the other measured site. Across 2,432 such scenarios,
 the first partner by absolute z-score had median experimental rank 6 of 19.
 The table shows what screening three partners would recover. Improving
@@ -74,7 +86,7 @@ of 3. Even among those, the first by magnitude averaged −0.366 kcal/mol
 relative to the starting single. Conservation alone was competitive or
 better on several endpoints.
 
-**Pairs (D).** The most frequent non-reference combination (the default
+**Pairs (F).** The most frequent non-reference combination (the default
 rule, allowing single substitutions) beat WT in 10/64 matrices. Separately,
 we extended the count ranking to all 361 true double mutants per matrix:
 
@@ -200,7 +212,7 @@ as the reference, only this example met all four conditions:
 4. The double substitution had higher measured stability than the reference.
 
 **The overall association persists without the example.** Repeating the
-Figure 1A correlation after excluding all six 1YP5 matrices gave ρ = **0.278**
+matrix-level coupling correlation after excluding all six 1YP5 matrices gave ρ = **0.278**
 (58 matrices), compared with **0.286** for all 64. In a separate check,
 excluding both matrices mapped to columns 806 and 1302 (1YP5 S37–T52 and
 1TG0 Y39–K57) gave ρ = **0.235** (62 matrices). These checks concern the
@@ -222,7 +234,18 @@ and Apptainer (CPU only, user namespaces enabled):
 ./run.sh --report-only   # reuse results/dashboard/ without fitting
 ```
 
-The first run downloads the image dependencies. The alignment and experimental
+To generate just the dashboards with EvoGuide installed, run the same
+command as [run.sh](run.sh) from the repository root:
+
+```bash
+mkdir -p results
+gzip -dc reference/SH3_FAMSA_alignment.fasta.gz > results/SH3_FAMSA_alignment.fasta
+evoguide-coevo results/SH3_FAMSA_alignment.fasta \
+    --outdir results/dashboard --gap-cutoff 0.65 --eff-cutoff 0.8 \
+    --opt-iter 100 --min-sep 0 --no-filter-on-ref --generate-pairwise --couplings full
+```
+
+The first `./run.sh` invocation downloads the image dependencies. The alignment and experimental
 data are included. The [image definition](containers/evoguide.def) pins
 [EvoGuide](https://github.com/nebiolabs/EvoGuide/tree/07ef12869bce4fb70ecc22027a23801ed5305420)
 by commit and archive checksum. The [launcher](run.sh) uses 38,864 sequences,
@@ -269,8 +292,8 @@ either group.
 ### Data and calculations
 
 - **Table S1** joins dashboard scores and global ranks to experimental blocks.
-  The aligned-pair analysis averages the individual matrix RMS
-  values, not individual cells. See [report.py](scripts/report.py).
+  Panels A–D average matrix summaries within aligned pairs, not individual
+  cells. See [report.py](scripts/report.py).
 - **Table S2** contains all 25,600 cells, including reference and single-mutant
   states, in the 52 complete `dmutv5` and 12 complete `hnet` blocks.
   The [reference sequences](reference/sh3_constructs_28.fasta) match the

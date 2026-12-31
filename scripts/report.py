@@ -11,7 +11,7 @@ import numpy as np
 from scipy.stats import spearmanr
 
 from extract import ALPHABET, S2, constructs, fasta
-from figures import aggregate_figure, case_figure
+from figures import ALIGNED_FIELDS, aggregate_figure, case_figure
 from screening import evaluate
 
 DASHBOARD = Path("results/dashboard")
@@ -92,11 +92,12 @@ def aggregate(refs, columns):
         groups[r["msa_i"], r["msa_j"]].append(r)
     if (len(rows), len({r["pdb"] for r in rows}), len(groups)) != (64, 26, 29):
         raise ValueError("expected 64 matrices, 26 constructs and 29 aligned pairs")
+    curves = evaluate(rows, blocks, DATA, write_csv)
     for group in groups.values():
-        mean = np.mean([p["rms_kcal_mol"] for p in group])
+        means = {field: np.mean([p[key] for p in group]) for key, field in ALIGNED_FIELDS.items()}
         for r in group:
             r["aligned_pair_n"] = len(group)
-            r["aligned_mean_rms"] = mean
+            r.update(means)
     grouped = [g[0] for g in groups.values()]
     rho = spearmanr([r["zscore"] for r in rows], [r["rms_kcal_mol"] for r in rows]).statistic
     grouped_rho = spearmanr([r["zscore"] for r in grouped],
@@ -108,9 +109,8 @@ def aggregate(refs, columns):
         omitted.append(spearmanr([r["zscore"] for r in keep],
                                  [r["rms_kcal_mol"] for r in keep]).statistic)
     print(f"Leave one aligned pair out: {min(omitted):.3f} to {max(omitted):.3f}")
-    curves = evaluate(rows, blocks, DATA, write_csv)
     write_csv("table_s1_pairs.csv", rows)
-    aggregate_figure(PAPER, rows, curves, rho)
+    aggregate_figure(PAPER, rows, curves, grouped)
     reference = [r for r in rows if r["pdb"] == "1YP5"]
     if len(reference) != 6 or reference[0]["pair"] != "S37-T52":
         raise ValueError("unexpected highest-ranked measured 1YP5 pair")
