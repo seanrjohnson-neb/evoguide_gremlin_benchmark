@@ -1,4 +1,4 @@
-"""Link the dashboard exports to the 64 measured SH3 matrices."""
+"""Build Figure 3 and its tables: EvoGuide dashboard scores against MegaScale stability."""
 
 import csv
 import hashlib
@@ -10,13 +10,13 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import spearmanr
 
-from extract import ALPHABET, S2, constructs, fasta
-from figures import ALIGNED_FIELDS, aggregate_figure, case_figure, detail_figure
-from screening import evaluate, frequencies
+from extract import S2, constructs, fasta
+from figures import CASE_PAIR, CASE_PDB, figure_3
 
 DASHBOARD = Path("results/dashboard")
 DATA = DASHBOARD / "data"
 PAPER = S2.parent
+DEPTH = 38864
 
 
 def read_csv(path):
@@ -32,6 +32,7 @@ def write_csv(name, rows):
 
 
 def alignment():
+    """Map each construct onto the alignment EvoGuide scored."""
     path = DATA / "alignment.fasta"
     # EvoGuide rewrites wrapped FASTA records on one line.
     if hashlib.sha256(path.read_bytes()).hexdigest() != (
@@ -40,36 +41,59 @@ def alignment():
         raise ValueError("dashboard alignment differs from the frozen SH3 alignment")
     refs = constructs()
     columns = {}
-    counts = Counter()
     with path.open() as fh:
         for n, (name, seq) in enumerate(fasta(fh)):
-            if n == 0 and name != "1YP5":
-                raise ValueError("expected 1YP5 as the dashboard reference")
+            if n == 0 and name != CASE_PDB:
+                raise ValueError(f"expected {CASE_PDB} as the dashboard reference")
             if name in refs:
                 if name in columns or seq.replace("-", "") != refs[name]:
                     raise ValueError(f"{name}: duplicate or mismatched construct")
                 columns[name] = [i for i, aa in enumerate(seq, 1) if aa != "-"]
-            a, b = seq[columns["1YP5"][36] - 1], seq[columns["1YP5"][51] - 1]
-            if a in ALPHABET + "-" and b in ALPHABET + "-":
-                counts[a, b] += 1
     if columns.keys() != refs.keys():
         raise ValueError(f"missing alignment rows: {refs.keys() - columns.keys()}")
-    return refs, columns, counts
+    return refs, columns
 
 
-def aggregate(refs, columns):
+def couplings():
+    # The HTML packs the upper triangle in thousandths, then sorts by magnitude.
+    with np.load(DATA / "gremlin_couplings.npz") as z:
+        pos, msa = z["ref_pos"], list(z["msa_pos"])
+        if len(pos) != 79 or (pos == 0).sum() != 24 or 1036 not in msa:
+            raise ValueError("unexpected reference coverage")
+        return str(z["alphabet"]), pos, msa, np.rint(z["scores"] * 1000)
+
+
+def joint_counts(pairs):
+    """Per column pair, how often each ordered residue combination occurs, as Pairs counts it."""
+    indices = np.array(sorted(pairs)) - 1
+    with (DATA / "alignment.fasta").open() as fh:
+        observed = np.array([np.frombuffer(seq.encode(), dtype=np.uint8)[indices]
+                             for _, seq in fasta(fh)])
+    if len(observed) != DEPTH:
+        raise ValueError("unexpected alignment depth")
+    return {pair: np.bincount(observed[:, p, 0].astype(int) * 256
+                              + observed[:, p, 1].astype(int), minlength=65536)
+            for p, pair in enumerate(sorted(pairs))}
+
+
+def measurements():
     if hashlib.sha256(S2.read_bytes()).hexdigest() != (
         "9ef4905f23ce9b698e423de728e684c1e96ddc1c59f6c9653450d6d278f1384b"
     ):
         raise ValueError("unexpected Table S2; regenerate with scripts/extract.py")
+    blocks = defaultdict(list)
+    for row in read_csv(S2):
+        blocks[row["block"]].append(row)
+    return blocks
+
+
+def position_pairs(refs, columns, blocks):
+    """Table S1 and Figure 3A: one row per measured matrix, plus its aligned-pair mean."""
     contacts = read_csv(DATA / "coevolution_contacts.csv")
     scores = {(int(r["msa_i"]), int(r["msa_j"])): (rank, float(r["zscore"]))
               for rank, r in enumerate(contacts, 1)}
     if len(scores) != 3081 or len(contacts) != len(scores):
         raise ValueError("expected all 3,081 unique position pairs")
-    blocks = defaultdict(list)
-    for row in read_csv(S2):
-        blocks[row["block"]].append(row)
     rows = []
     for block, cells in blocks.items():
         p = cells[0]
@@ -85,154 +109,119 @@ def aggregate(refs, columns):
         u, v = columns[pdb][i - 1], columns[pdb][j - 1]
         rank, score = scores[u, v]
         rows.append(dict(block=block, pdb=pdb, pair=f"{x}{i}-{y}{j}", msa_i=u, msa_j=v,
-                         rank=rank, zscore=score, rms_kcal_mol=np.sqrt(np.mean(coupling**2))))
+                         rank=rank, zscore=score,
+                         rms_kcal_mol=np.sqrt(np.mean(coupling**2))))
     rows.sort(key=lambda r: (r["rank"], r["pdb"]))
     groups = defaultdict(list)
     for r in rows:
         groups[r["msa_i"], r["msa_j"]].append(r)
     if (len(rows), len({r["pdb"] for r in rows}), len(groups)) != (64, 26, 29):
         raise ValueError("expected 64 matrices, 26 constructs and 29 aligned pairs")
-    curves = evaluate(rows, blocks, DATA, write_csv)
     for group in groups.values():
-        means = {field: np.mean([p[key] for p in group]) for key, field in ALIGNED_FIELDS.items()}
+        mean = float(np.mean([p["rms_kcal_mol"] for p in group]))
         for r in group:
             r["aligned_pair_n"] = len(group)
-            r.update(means)
-    grouped = [g[0] for g in groups.values()]
-    rho = spearmanr([r["zscore"] for r in rows], [r["rms_kcal_mol"] for r in rows]).statistic
-    grouped_rho = spearmanr([r["zscore"] for r in grouped],
-                            [r["aligned_mean_rms"] for r in grouped]).statistic
-    print(f"Spearman rho: 64 matrices {rho:.6f}; 29 aligned-pair means {grouped_rho:.6f}")
-    omitted = []
-    for key in groups:
-        keep = [r for r in rows if (r["msa_i"], r["msa_j"]) != key]
-        omitted.append(spearmanr([r["zscore"] for r in keep],
-                                 [r["rms_kcal_mol"] for r in keep]).statistic)
-    print(f"Leave one aligned pair out: {min(omitted):.3f} to {max(omitted):.3f}")
-    write_csv("table_s1_pairs.csv", rows)
-    aggregate_figure(PAPER, rows, curves, grouped)
-    reference = [r for r in rows if r["pdb"] == "1YP5"]
-    if len(reference) != 6 or reference[0]["pair"] != "S37-T52":
-        raise ValueError("unexpected highest-ranked measured 1YP5 pair")
-    return rows, grouped, reference, blocks[reference[0]["block"]], blocks
+            r["aligned_mean_rms"] = mean
+    write_csv("table_s1_position_pairs.csv", rows)
+    return rows, [g[0] for g in groups.values()]
 
 
-def couplings():
-    # The HTML packs the upper triangle in thousandths, then sorts by magnitude.
-    with np.load(DATA / "gremlin_couplings.npz") as z:
-        pos, msa = z["ref_pos"], list(z["msa_pos"])
-        if len(pos) != 79 or (pos == 0).sum() != 24 or 1036 not in msa:
-            raise ValueError("unexpected reference coverage")
-        return str(z["alphabet"]), pos, msa, np.rint(z["scores"] * 1000)
-
-
-def site_pair(alphabet, pos, scores, ref_i, ref_j):
-    """SingleSite scores for one reference position pair, indexed [aa at i][aa at j]."""
-    i, = np.flatnonzero(pos == ref_i)
-    j, = np.flatnonzero(pos == ref_j)
-    return (scores[i, :, j, :] if j > i else scores[j, :, i, :].T).astype(float) / 1000
-
-
-def single_site():
-    alphabet, pos, _, scores = couplings()
-    i, = np.flatnonzero(pos == 52)
-    partners = []
-    for j, ref in enumerate(pos):
-        if not ref or i == j:
-            continue
-        matrix = scores[i, :, j, :] if j > i else scores[j, :, i, :].T
-        for aa, score in zip(alphabet, matrix[alphabet.index("S")]):
-            if abs(score) >= 3000:
-                partners.append((f"{aa}{ref}", float(score) / 1000))
-    return sorted(partners, key=lambda item: -abs(item[1]))[:3]
-
-
-def single_site_scores(rows):
-    """Table S5: the SingleSite score for all 400 combinations of every measured block."""
+def combinations(rows, blocks):
+    """Table S3 and Figure 3B/C: the two dashboard numbers for every measured combination."""
     alphabet, _, msa, scores = couplings()
+    counts = joint_counts({(r["msa_i"], r["msa_j"]) for r in rows})
     table = []
     for r in rows:
         i, j = msa.index(r["msa_i"]), msa.index(r["msa_j"])
         if i >= j:
             raise ValueError(f"unoriented pair: {r['block']}")
-        matrix = scores[i, :, j, :]  # exact thousandths, so the CSV matches S4 `z`
-        table.extend(dict(block=r["block"], aa_i=a, aa_j=b, z=float(matrix[p, q]) / 1000)
-                     for p, a in enumerate(alphabet) for q, b in enumerate(alphabet))
-    doubles = {(d["block"], d["aa_i"], d["aa_j"]): float(d["z"])
-               for d in read_csv(PAPER / "table_s4_double_mutants.csv")}
-    if len(table) != 64 * 400 or len(doubles) != 23104:
-        raise ValueError("expected 400 combinations in each of the 64 blocks")
-    if any(doubles[key] != t["z"] for t in table
-           if (key := (t["block"], t["aa_i"], t["aa_j"])) in doubles):
-        raise ValueError("Table S5 disagrees with the 361 doubles in Table S4")
-    write_csv("table_s5_single_site_scores.csv", table)
+        matrix = scores[i, :, j, :]  # exact thousandths, as the dashboard shows them
+        joint = counts[r["msa_i"], r["msa_j"]]
+        cells = {(c["aa_i"], c["aa_j"]): c for c in blocks[r["block"]]}
+        x, y = r["pair"][0], r["pair"].split("-")[1][0]
+        # Alphabetical, like Table S2, so the two tables join row for row.
+        for a in sorted(alphabet):
+            for b in sorted(alphabet):
+                p, q = alphabet.index(a), alphabet.index(b)
+                table.append(dict(
+                    block=r["block"], aa_i=a, aa_j=b,
+                    kind="WT" if (a, b) == (x, y) else
+                         "single" if (a == x) != (b == y) else "double",
+                    coupling_z=float(matrix[p, q]) / 1000,
+                    msa_count=int(joint[ord(a) * 256 + ord(b)]),
+                    dG=float(cells[a, b]["dG"])))
+    tally = Counter(t["kind"] for t in table)
+    if len(table) != 64 * 400 or tally != {"WT": 64, "single": 2432, "double": 23104}:
+        raise ValueError(f"unexpected composition of the 64 blocks: {tally}")
+    write_csv("table_s3_combinations.csv", table)
+    return table
 
 
-def pair_counts(rows, blocks):
-    """Figure 3C: all 400 combinations of each 1YP5 pair, as the Pairs view counts them."""
-    case = [r for r in rows if r["pdb"] == "1YP5"]
-    observed = frequencies(DATA / "alignment.fasta", case)
-    points = []
-    for r in case:
-        left, right = observed[r["msa_i"], r["msa_j"]].T
-        joint = np.bincount(left * 256 + right, minlength=65536)
-        cells = blocks[r["block"]]
-        x, y = cells[0]["wt_i"], cells[0]["wt_j"]
-        for c in cells:
-            a, b = c["aa_i"], c["aa_j"]
-            count = int(joint[ord(a) * 256 + ord(b)])
-            points.append(dict(block=r["block"], pair=r["pair"], aa_i=a, aa_j=b,
-                               dG=float(c["dG"]),
-                               kind="WT" if (a, b) == (x, y) else
-                                    "single" if (a == x) != (b == y) else "double",
-                               count=count))
-    tally = Counter(p["kind"] for p in points)
-    if tally != {"WT": 6, "single": 228, "double": 2166}:
-        raise ValueError(f"unexpected 1YP5 composition: {tally}")
-    print(f"1YP5 Pairs view: {len(points)} combinations over {len(case)} matrices; "
-          f"{sum(p['count'] == 0 for p in points)} absent from the alignment")
-    return points
-
-
-def detail(rows, grouped, cells, blocks):
-    """Figure 3B: every measured 37/52 combination, SingleSite score against stability."""
-    alphabet, pos, _, scores = couplings()
-    matrix = site_pair(alphabet, pos, scores, 37, 52)
-    if matrix.shape != (20, 20) or round(float(matrix[alphabet.index("W"),
-                                                      alphabet.index("S")]), 3) != 12.92:
+def figure_data(rows, table):
+    """Panel B is the 37/52 block without singles; panel C is all six 1YP5 matrices."""
+    pair_of = {r["block"]: r["pair"] for r in rows}
+    case = {r["block"] for r in rows if r["pdb"] == CASE_PDB}
+    block, = (b for b, p in pair_of.items() if p == CASE_PAIR and b in case)
+    states = [t for t in table if t["block"] == block and t["kind"] != "single"]
+    points = [dict(t, pair=pair_of[t["block"]]) for t in table if t["block"] in case]
+    if len(states) != 362 or len(points) != 2400:
+        raise ValueError("expected 362 points in B and 2,400 in C")
+    if round(next(s["coupling_z"] for s in states
+                  if (s["aa_i"], s["aa_j"]) == ("W", "S")), 3) != 12.92:
         raise ValueError("SingleSite scores no longer match the dashboard")
-    wt_i, wt_j = cells[0]["wt_i"], cells[0]["wt_j"]
-    states = [dict(aa37=c["aa_i"], aa52=c["aa_j"], dG=float(c["dG"]),
-                   zscore=float(matrix[alphabet.index(c["aa_i"]), alphabet.index(c["aa_j"])]))
-              for c in cells if (c["aa_i"] == wt_i) == (c["aa_j"] == wt_j)]
-    if len(states) != 362 or len({(s["aa37"], s["aa52"]) for s in states}) != 362:
-        raise ValueError("expected the reference and 361 doubles")
-    rho = spearmanr([s["zscore"] for s in states], [s["dG"] for s in states]).statistic
-    print(f"1YP5 37/52 SingleSite score vs dG: rho {rho:.6f} over the reference "
-          f"and {len(states) - 1} doubles; the 38 single substitutions are left out")
-    detail_figure(PAPER, rows, grouped, states, pair_counts(rows, blocks))
+    return states, points
 
 
-def case_study(reference, cells, counts):
-    top = reference[0]
-    pairs = read_csv(DATA / "pairs_pairs_all_nonref.csv")
-    pair, = [r for r in pairs if (int(r["msa_i"]), int(r["msa_j"])) ==
-             (top["msa_i"], top["msa_j"])]
-    partners = single_site()
-    if (pair["ref_pair_aa"], pair["nonref_pair_aa"], partners[0][0]) != ("S/T", "W/S", "W37"):
-        raise ValueError("case study no longer matches the dashboard")
-    if counts["W", "S"] != int(pair["nonref_pair_count"]) or counts["S", "T"] != int(pair["ref_pair_count"]):
-        raise ValueError("frequency matrix disagrees with Pairs")
-    expected = (sum(n for (a, _), n in counts.items() if a == "W")
-                * sum(n for (_, b), n in counts.items() if b == "S") / sum(counts.values()))
-    print(f"W/S observed {counts['W', 'S']}, expected {expected:.2f}; SingleSite: {partners}")
-    dg = {r["aa_i"] + r["aa_j"]: float(r["dG"]) for r in cells}
-    states = [dict(aa37=k[0], aa52=k[1], count=counts[k[0], k[1]],
-                   dG=dg[k], change_vs_wt=dg[k] - dg["ST"]) for k in ("ST", "WT", "SS", "WS")]
-    cycle = dg["WS"] - dg["WT"] - dg["SS"] + dg["ST"]
-    print(f"1YP5 WT-referenced interaction: {cycle:+.6f} kcal/mol")
-    write_csv("table_1yp5.csv", states)
-    case_figure(PAPER, reference, partners, states, expected, cycle)
+def reported(rows, grouped, states, points):
+    """Every number the manuscript quotes, recomputed from the frozen dashboard."""
+    say = lambda label, value: print(f"{label:<44} {value}")
+    x = [r["zscore"] for r in rows]
+    say("3A  Spearman, 64 matrices",
+        f"{spearmanr(x, [r['rms_kcal_mol'] for r in rows]).statistic:.3f}")
+    say("3A  Spearman, 29 aligned-pair means",
+        f"{spearmanr([r['zscore'] for r in grouped], [r['aligned_mean_rms'] for r in grouped]).statistic:.3f}")
+    omitted = [spearmanr(*zip(*[(r["zscore"], r["rms_kcal_mol"]) for r in rows
+                                if (r["msa_i"], r["msa_j"]) != key])).statistic
+               for key in {(r["msa_i"], r["msa_j"]) for r in rows}]
+    say("    leave one aligned pair out", f"{min(omitted):.3f} to {max(omitted):.3f}")
+
+    case = sorted((r for r in rows if r["pdb"] == CASE_PDB), key=lambda r: -r["zscore"])
+    say(f"{CASE_PDB} matrices with MegaScale data", len(case))
+    say("    highest position-pair z-score",
+        f"{case[0]['pair']} at {case[0]['zscore']:.3f}")
+    say("    highest RMS thermodynamic coupling",
+        f"{max(case, key=lambda r: r['rms_kcal_mol'])['pair']} at "
+        f"{max(r['rms_kcal_mol'] for r in case):.3f} kcal/mol")
+    hit = next(r for r in case if r["pair"] == CASE_PAIR)
+    _, pos, msa, _ = couplings()
+    ref = {int(m): int(p) for m, p in zip(msa, pos) if p}
+    within = sorted((float(c["zscore"]) for c in read_csv(DATA / "coevolution_contacts.csv")
+                     if int(c["msa_i"]) in ref and int(c["msa_j"]) in ref), reverse=True)
+    say(f"    {CASE_PAIR} rank among all 3,081 pairs", hit["rank"])
+    say(f"    {CASE_PAIR} rank within the domain",
+        f"{within.index(hit['zscore']) + 1} of {len(within)}")
+
+    joint = joint_counts({(hit["msa_i"], hit["msa_j"])})[hit["msa_i"], hit["msa_j"]]
+    square = joint.reshape(256, 256)
+    for site, axis, wt in ((37, 1, "S"), (52, 0, "T")):
+        col = square.sum(axis=axis)
+        best = max(range(65, 91), key=lambda c: col[c])
+        say(f"    MSA column at position {site}",
+            f"{wt} {100 * col[ord(wt)] / DEPTH:.1f}%, "
+            f"{chr(best)} {100 * col[best] / DEPTH:.1f}%  (of {DEPTH:,})")
+    say("    S37W + T52S alignment count",
+        f"{next(p['msa_count'] for p in states if (p['aa_i'], p['aa_j']) == ('W', 'S')):,}")
+
+    doubles = sorted((s for s in states if s["kind"] == "double"), key=lambda s: -s["dG"])
+    for label, key in (("S37W + T52S", ("W", "S")), ("S37C + T52C", ("C", "C"))):
+        s = next(s for s in doubles if (s["aa_i"], s["aa_j"]) == key)
+        say(f"3B  {label}",
+            f"z {s['coupling_z']:+.3f}, ΔG {s['dG']:.3f}, "
+            f"rank {doubles.index(s) + 1} of {len(doubles)} by ΔG")
+    say("3B  Spearman over 362 combinations",
+        f"{spearmanr([s['coupling_z'] for s in states], [s['dG'] for s in states]).statistic:.3f}")
+    say("3C  combinations over six matrices",
+        f"{len(points):,}; {sum(p['msa_count'] == 0 for p in points)} absent from the alignment")
 
 
 def package():
@@ -251,9 +240,11 @@ def package():
 
 
 if __name__ == "__main__":
-    refs, columns, counts = alignment()
-    rows, grouped, reference, cells, blocks = aggregate(refs, columns)
-    case_study(reference, cells, counts)
-    single_site_scores(rows)
-    detail(rows, grouped, cells, blocks)
+    refs, columns = alignment()
+    blocks = measurements()
+    rows, grouped = position_pairs(refs, columns, blocks)
+    table = combinations(rows, blocks)
+    states, points = figure_data(rows, table)
+    figure_3(PAPER, rows, grouped, states, points)
+    reported(rows, grouped, states, points)
     package()
