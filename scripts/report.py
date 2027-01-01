@@ -11,8 +11,8 @@ import numpy as np
 from scipy.stats import spearmanr
 
 from extract import ALPHABET, S2, constructs, fasta
-from figures import ALIGNED_FIELDS, aggregate_figure, case_figure
-from screening import evaluate
+from figures import ALIGNED_FIELDS, aggregate_figure, case_figure, detail_figure
+from screening import evaluate, frequencies
 
 DASHBOARD = Path("results/dashboard")
 DATA = DASHBOARD / "data"
@@ -114,27 +114,103 @@ def aggregate(refs, columns):
     reference = [r for r in rows if r["pdb"] == "1YP5"]
     if len(reference) != 6 or reference[0]["pair"] != "S37-T52":
         raise ValueError("unexpected highest-ranked measured 1YP5 pair")
-    return reference, blocks[reference[0]["block"]]
+    return rows, grouped, reference, blocks[reference[0]["block"]], blocks
+
+
+def couplings():
+    # The HTML packs the upper triangle in thousandths, then sorts by magnitude.
+    with np.load(DATA / "gremlin_couplings.npz") as z:
+        pos, msa = z["ref_pos"], list(z["msa_pos"])
+        if len(pos) != 79 or (pos == 0).sum() != 24 or 1036 not in msa:
+            raise ValueError("unexpected reference coverage")
+        return str(z["alphabet"]), pos, msa, np.rint(z["scores"] * 1000)
+
+
+def site_pair(alphabet, pos, scores, ref_i, ref_j):
+    """SingleSite scores for one reference position pair, indexed [aa at i][aa at j]."""
+    i, = np.flatnonzero(pos == ref_i)
+    j, = np.flatnonzero(pos == ref_j)
+    return (scores[i, :, j, :] if j > i else scores[j, :, i, :].T).astype(float) / 1000
 
 
 def single_site():
-    # The HTML packs the upper triangle in thousandths, then sorts by magnitude.
-    with np.load(DATA / "gremlin_couplings.npz") as z:
-        pos = z["ref_pos"]
-        alphabet = str(z["alphabet"])
-        if len(pos) != 79 or (pos == 0).sum() != 24 or 1036 not in z["msa_pos"]:
-            raise ValueError("unexpected reference coverage")
-        i, = np.flatnonzero(pos == 52)
-        scores = np.rint(z["scores"] * 1000)
-        partners = []
-        for j, ref in enumerate(pos):
-            if not ref or i == j:
-                continue
-            matrix = scores[i, :, j, :] if j > i else scores[j, :, i, :].T
-            for aa, score in zip(alphabet, matrix[alphabet.index("S")]):
-                if abs(score) >= 3000:
-                    partners.append((f"{aa}{ref}", float(score) / 1000))
+    alphabet, pos, _, scores = couplings()
+    i, = np.flatnonzero(pos == 52)
+    partners = []
+    for j, ref in enumerate(pos):
+        if not ref or i == j:
+            continue
+        matrix = scores[i, :, j, :] if j > i else scores[j, :, i, :].T
+        for aa, score in zip(alphabet, matrix[alphabet.index("S")]):
+            if abs(score) >= 3000:
+                partners.append((f"{aa}{ref}", float(score) / 1000))
     return sorted(partners, key=lambda item: -abs(item[1]))[:3]
+
+
+def single_site_scores(rows):
+    """Table S5: the SingleSite score for all 400 combinations of every measured block."""
+    alphabet, _, msa, scores = couplings()
+    table = []
+    for r in rows:
+        i, j = msa.index(r["msa_i"]), msa.index(r["msa_j"])
+        if i >= j:
+            raise ValueError(f"unoriented pair: {r['block']}")
+        matrix = scores[i, :, j, :]  # exact thousandths, so the CSV matches S4 `z`
+        table.extend(dict(block=r["block"], aa_i=a, aa_j=b, z=float(matrix[p, q]) / 1000)
+                     for p, a in enumerate(alphabet) for q, b in enumerate(alphabet))
+    doubles = {(d["block"], d["aa_i"], d["aa_j"]): float(d["z"])
+               for d in read_csv(PAPER / "table_s4_double_mutants.csv")}
+    if len(table) != 64 * 400 or len(doubles) != 23104:
+        raise ValueError("expected 400 combinations in each of the 64 blocks")
+    if any(doubles[key] != t["z"] for t in table
+           if (key := (t["block"], t["aa_i"], t["aa_j"])) in doubles):
+        raise ValueError("Table S5 disagrees with the 361 doubles in Table S4")
+    write_csv("table_s5_single_site_scores.csv", table)
+
+
+def pair_counts(rows, blocks):
+    """Figure 3C: all 400 combinations of each 1YP5 pair, as the Pairs view counts them."""
+    case = [r for r in rows if r["pdb"] == "1YP5"]
+    observed = frequencies(DATA / "alignment.fasta", case)
+    points = []
+    for r in case:
+        left, right = observed[r["msa_i"], r["msa_j"]].T
+        joint = np.bincount(left * 256 + right, minlength=65536)
+        cells = blocks[r["block"]]
+        x, y = cells[0]["wt_i"], cells[0]["wt_j"]
+        for c in cells:
+            a, b = c["aa_i"], c["aa_j"]
+            count = int(joint[ord(a) * 256 + ord(b)])
+            points.append(dict(block=r["block"], pair=r["pair"], aa_i=a, aa_j=b,
+                               dG=float(c["dG"]),
+                               kind="WT" if (a, b) == (x, y) else
+                                    "single" if (a == x) != (b == y) else "double",
+                               count=count))
+    tally = Counter(p["kind"] for p in points)
+    if tally != {"WT": 6, "single": 228, "double": 2166}:
+        raise ValueError(f"unexpected 1YP5 composition: {tally}")
+    print(f"1YP5 Pairs view: {len(points)} combinations over {len(case)} matrices; "
+          f"{sum(p['count'] == 0 for p in points)} absent from the alignment")
+    return points
+
+
+def detail(rows, grouped, cells, blocks):
+    """Figure 3B: every measured 37/52 combination, SingleSite score against stability."""
+    alphabet, pos, _, scores = couplings()
+    matrix = site_pair(alphabet, pos, scores, 37, 52)
+    if matrix.shape != (20, 20) or round(float(matrix[alphabet.index("W"),
+                                                      alphabet.index("S")]), 3) != 12.92:
+        raise ValueError("SingleSite scores no longer match the dashboard")
+    wt_i, wt_j = cells[0]["wt_i"], cells[0]["wt_j"]
+    states = [dict(aa37=c["aa_i"], aa52=c["aa_j"], dG=float(c["dG"]),
+                   zscore=float(matrix[alphabet.index(c["aa_i"]), alphabet.index(c["aa_j"])]))
+              for c in cells if (c["aa_i"] == wt_i) == (c["aa_j"] == wt_j)]
+    if len(states) != 362 or len({(s["aa37"], s["aa52"]) for s in states}) != 362:
+        raise ValueError("expected the reference and 361 doubles")
+    rho = spearmanr([s["zscore"] for s in states], [s["dG"] for s in states]).statistic
+    print(f"1YP5 37/52 SingleSite score vs dG: rho {rho:.6f} over the reference "
+          f"and {len(states) - 1} doubles; the 38 single substitutions are left out")
+    detail_figure(PAPER, rows, grouped, states, pair_counts(rows, blocks))
 
 
 def case_study(reference, cells, counts):
@@ -176,6 +252,8 @@ def package():
 
 if __name__ == "__main__":
     refs, columns, counts = alignment()
-    reference, cells = aggregate(refs, columns)
+    rows, grouped, reference, cells, blocks = aggregate(refs, columns)
     case_study(reference, cells, counts)
+    single_site_scores(rows)
+    detail(rows, grouped, cells, blocks)
     package()

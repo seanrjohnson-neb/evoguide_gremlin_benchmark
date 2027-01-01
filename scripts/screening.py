@@ -10,6 +10,9 @@ from scipy.stats import rankdata, spearmanr
 from extract import fasta
 
 
+DEPTH = 38864
+
+
 @lru_cache(maxsize=64)
 def max_weights(n):
     # Among k draws, the maximum has ascending ordinal j if the other k-1
@@ -53,7 +56,7 @@ def frequencies(path, rows):
     with path.open() as fh:
         observed = np.array([np.frombuffer(seq.encode(), dtype=np.uint8)[indices]
                              for _, seq in fasta(fh)])
-    if len(observed) != 38864:
+    if len(observed) != DEPTH:
         raise ValueError("unexpected alignment depth")
     return {pair: observed[:, p, :].astype(int) for p, pair in enumerate(pairs)}
 

@@ -2,8 +2,10 @@
 
 **[Download the complete EvoGuide dashboard](paper/evoguide_sh3.zip)** ·
 [Figure 1](paper/figure_1_sh3.pdf) · [Figure 2](paper/figure_2_1yp5.pdf) ·
+[Figure 3](paper/figure_3_score_vs_stability.pdf) ·
 [Table S1](paper/table_s1_pairs.csv) · [Table S2](paper/table_s2_measurements.csv) ·
-[Table S3](paper/table_s3_single_site.csv) · [Table S4](paper/table_s4_double_mutants.csv)
+[Table S3](paper/table_s3_single_site.csv) · [Table S4](paper/table_s4_double_mutants.csv) ·
+[Table S5](paper/table_s5_single_site_scores.csv)
 
 ## Do strongly coevolving positions show stronger experimental coupling?
 
@@ -43,10 +45,11 @@ hydrogen bonds versus other contacts.
 ![Coupling, stabilization opportunity, destabilization risk, mutational sensitivity and screening curves](paper/figure_1_sh3.svg)
 
 **Figure 1.** A–D show 64 individual matrices (pale points) and 29 aligned-pair
-means (dark points). The orange diamond in A marks the mean for columns 806
-and 1302, shared by 1YP5 and 1TG0. E and F show the mean stability change
-of the best variant screened at each budget relative to the starting single
-mutant (E) or wild type (F). F uses a logarithmic horizontal axis.
+means (dark points), drawn semi-transparent so that overlapping observations
+darken. Pale orange in A marks the six matrices measured in 1YP5; the label
+points to S37–T52, the case study below. E and F show the mean stability
+change of the best variant screened at each budget relative to the starting
+single mutant (E) or wild type (F). F uses a logarithmic horizontal axis.
 
 **Coevolution (A–D).** Spearman correlations with the position-pair z-score:
 
@@ -143,6 +146,65 @@ position order 37/52. [Download the four-state table](paper/table_1yp5.csv).
 | W/T | 0.820 | −0.843 |
 | S/S | 1.388 | −0.275 |
 | W/S | 1.937 | +0.274 |
+
+## How far do the scores track stability inside 1YP5?
+
+Figure 2 follows one interaction that worked. Figure 3 asks how typical it
+is, by scoring every measured combination in the same construct rather than
+the four states of the case study.
+
+![Coupling magnitude, SingleSite score against stability, and alignment count against stability](paper/figure_3_score_vs_stability.svg)
+
+**Figure 3.** A repeats Figure 1A, with the six matrices measured in 1YP5
+in pale orange. B plots the 362 combinations of the S37–T52 block that keep
+both reference residues or replace both: signed SingleSite score against
+measured ΔG. The 38 single substitutions are left out. C plots all 2,400
+combinations of the six 1YP5 matrices against their joint count in the
+alignment, on a symmetric log axis so that the 491 combinations no sequence
+carries stay on the plot. The same three combinations are marked in B and C.
+ΔG is an absolute unfolding free energy, not a change from the reference.
+
+**SingleSite (B).** Over the 362 combinations the signed score and ΔG gave
+ρ = **0.161**. S37W + T52S, the case study, ranked **first of 361** doubles
+by signed score, by joint count and by independent frequency, and **tenth**
+by measured ΔG. The most stable combination in the block was S37C + T52C at
+**4.785 kcal/mol**, 3.122 above the reference, with a score of −0.808. The
+score that picks the case study first does not pick the best variant.
+
+**Pairs (C).** Rare combinations are mostly the ones the assay could not
+measure, and the gradient is steady:
+
+| Sequences carrying the combination | Combinations | At the assay floor | Median ΔG (kcal/mol) |
+|---|---:|---:|---:|
+| 0 | 491 | 58.5% | −1.000 |
+| 1–9 | 908 | 51.8% | −1.000 |
+| 10–99 | 699 | 25.6% | +0.255 |
+| 100–999 | 269 | 14.5% | +0.877 |
+| 1,000 or more | 33 | 3.0% | +1.630 |
+
+It is a gradient and not a rule: one combination at the floor is carried by
+1,112 sequences. The two extremes run the other way. Both combinations
+above 3.6 kcal/mol in 1YP5 are double cysteines — S37C + T52C at 4.785 and
+F9C + Y54C at 4.421 — carried by 10 and 7 sequences. C/C is not generally
+stabilizing here: across the six matrices it ranges from +3.122 to −2.587
+relative to each reference, which is what a disulfide that only forms at
+some geometries would look like. The six reference combinations sit within
+0.19 kcal/mol of one another, from 1.587 to 1.776, while their counts span
+180 to 13,493 and their rank by count runs from 1st to 38th of 400.
+
+**Why C carries no correlation coefficient.** One is computable, ρ = 0.476
+pooled, but it would overstate what the panel shows. The 2,400 points come
+from six matrices that each share a reference and a baseline, so the
+independent units number six, not 2,400, and the six matrices separately
+give 0.171 to 0.633. Of the ΔG values, 976 of 2,400 (40.7%) sit at the assay
+floor of −1.000 and are censored rather than measured, and 491 of the counts
+are the single tied value zero. Panel B reports ρ for one matrix, where the
+pooling problem does not arise, though 100 of its 362 points (27.6%) are
+also at the floor.
+
+These panels reuse the observations behind Figures 1 and 2 and cover one
+construct. They describe how the scores behaved here, not how they would
+rank variants prospectively.
 
 ## Which SH3 constructs contributed to the analysis?
 
@@ -299,6 +361,9 @@ either group.
   The [reference sequences](reference/sh3_constructs_28.fasta) match the
   ungapped experimental rows in the [frozen FAMSA alignment](reference/SH3_FAMSA_alignment.fasta.gz)
   after excluding circular permutations 1TUC and 1TUD.
+- **Table S5** gives the signed SingleSite coupling score for each of those
+  25,600 cells, the reference and single substitutions included. Table S4
+  carries the same score for the 23,104 cells that substitute at both sites.
 - **Case study.** The position score summarizes a GREMLIN coupling matrix;
   SingleSite displays individual signed terms. The alignment expectation is
   the product of the two marginal counts divided by 38,862 valid rows

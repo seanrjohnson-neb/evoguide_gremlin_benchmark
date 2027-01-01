@@ -156,6 +156,20 @@ RMS values are 0.492069 and 0.471692 kcal/mol, so both rows have
 | `z` | Signed SingleSite coupling in the upper triangle at these columns and amino acids, rounded to thousandths as in Figure 2B. |
 | `experimental_rank`, `joint_rank`, `independent_rank`, `signed_rank` | Descending ranks of `dG`, `count`, `marginal_product` and `z`, respectively, among the 361. Best is 1; ties use midranks. |
 
+## Table S5 — SingleSite scores
+
+[table_s5_single_site_scores.csv](table_s5_single_site_scores.csv) · 25,600 rows, 400 per block
+
+| Column | Definition |
+|---|---|
+| `block`, `aa_i`, `aa_j` | S2 fields: one measured block and one amino-acid combination at S1 `msa_i`, `msa_j`. All 400 appear, including the reference and the 38 single substitutions that S4 leaves out. |
+| `z` | Signed SingleSite coupling in the upper triangle at these columns and amino acids, rounded to thousandths as the dashboard packs it. |
+
+S4 `z` repeats the 23,104 rows of this table that substitute at both sites,
+and [report.py](../scripts/report.py) checks that the two agree. These are
+EvoGuide scores, not measurements: join on `block`, `aa_i` and `aa_j` to pair
+them with S2 `dG`.
+
 ## Screening methods
 
 [screening.py](../scripts/screening.py) uses raw counts (no sequence
@@ -205,7 +219,7 @@ The order is S/T, W/T, S/S, W/S. A slash separates positions 37 and 52;
 
 | Panel | Horizontal axis | Vertical axis | One point represents |
 |---|---|---|---|
-| A | S1 `zscore` | RMS coupling (kcal/mol) | S1 `rms_kcal_mol` or its aligned mean. The orange diamond marks the 806/1302 mean, not an extra observation. |
+| A | S1 `zscore` | RMS coupling (kcal/mol) | S1 `rms_kcal_mol` or its aligned mean. Pale orange marks the six matrices whose `pdb` is 1YP5, drawn last so a mean does not hide them; the leader line labels S37–T52 (MSA columns 806/1302). The highlight adds no observation. |
 | B | S1 `zscore` | Best double minus WT (kcal/mol) | S1 `max_gain` or its aligned mean. |
 | C | S1 `zscore` | Fraction losing more than 1 kcal/mol vs WT | S1 `severe_loss_fraction` or its aligned mean. |
 | D | S1 `zscore` | Mean absolute change vs WT (kcal/mol) | S1 `mean_abs_change` or its aligned mean. |
@@ -213,7 +227,8 @@ The order is S/T, W/T, S/S, W/S. A slash separates positions 37 and 52;
 | F | Doubles screened, 1–361 (log scale) | Mean best `dG` minus S1 `wt_dG` (kcal/mol) | One budget and ranking rule across all blocks. |
 
 In A–D, dark points are the 29 aligned means; pale points are the 64
-underlying matrices. Singleton means cover their individual points.
+underlying matrices. All are drawn at 75% opacity, so overlapping observations
+darken; a singleton mean sits directly on its one individual point.
 Each panel reports two Spearman correlations: one for the 29 aligned-pair
 means and one for all 64 individual matrices. Both use **`zscore`, not
 `rank`**, with average ranks for ties. The leave-one-pair-out
@@ -276,3 +291,28 @@ quantity is the W/S cell's published `thermo_dynamics` value. The
 [plotting script](../scripts/figures.py) labels scores and energies to three
 decimal places and counts to the nearest integer; the cycle uses the
 unrounded experimental values.
+
+## Figure 3 — scores against stability inside 1YP5
+
+[PDF](figure_3_score_vs_stability.pdf) · [SVG](figure_3_score_vs_stability.svg)
+
+| Panel | Horizontal axis | Vertical axis | One point represents |
+|---|---|---|---|
+| A | S1 `zscore` | RMS coupling (kcal/mol) | Identical to Figure 1A; both call `pair_score_panel` in [figures.py](../scripts/figures.py). Only A adds a legend. |
+| B | S5 `z` | S2 `dG` (kcal/mol) | One amino-acid combination of block `1YP5.pdb_dmutv5_37S:52T`. The 362 rows keep both reference residues or replace both; the 38 single substitutions are dropped. |
+| C | Joint count in the alignment | S2 `dG` (kcal/mol) | One amino-acid combination of any of the six blocks whose `pdb` is 1YP5, all 400 per block. |
+
+B takes its scores from S5, so the reference combination is included; S4
+covers only the 361 doubles. C counts the exact pair of residues at S1
+`msa_i`, `msa_j` across the 38,864 alignment rows, the same count as S4
+`count`, which again exists only for the doubles. C uses a symmetric log
+axis with its linear threshold at one sequence, so the 491 combinations no
+sequence carries are drawn at zero rather than dropped.
+
+The three combinations marked in both B and C are the reference S/T, the
+case-study double W/S, and C/C, the most stable cell in the block. Panel C
+colours every point by how many sites differ from the reference; the three
+marks override that colour. B reports a Spearman coefficient and C does not:
+C pools six matrices that are not independent, 40.7% of its `dG` values sit
+at the assay floor, and 491 of its counts are tied at zero.
+
